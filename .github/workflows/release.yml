@@ -1,0 +1,70 @@
+name: Build and release Moonshot
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml', 'package.json']
+permissions:
+  contents: read
+concurrency:
+  group: moonshot-release
+  cancel-in-progress: false
+jobs:
+  build:
+    name: Test and package ${{ matrix.target }}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: windows-latest, target: win32-x64}
+          - {image: macos-15, target: darwin-arm64}
+          - {image: macos-15-intel, target: darwin-x64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+      - run: npm run package -- ${{ matrix.target }}
+      - if: runner.os == 'Windows'
+        run: Copy-Item dist/Moonshot.html releases/Moonshot.html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: moonshot-${{ matrix.target }}
+          path: releases/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  release:
+    name: Publish tested downloads
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: moonshot-*
+          path: releases
+          merge-multiple: true
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd releases
+          sha256sum Moonshot-Windows-x64.zip Moonshot-macOS-arm64.zip Moonshot-macOS-x64.zip Moonshot.html > SHA256SUMS.txt
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Moonshot $version" --notes-file ../RELEASE.md Moonshot-*.zip Moonshot.html SHA256SUMS.txt

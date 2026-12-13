@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@hash@@'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src https://api.the-odds-api.com; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonshot</title><link rel="icon" href="@@brand@@">
+<style>@@css@@</style>
+</head>
+<body>
+@@icons@@
+<header><div class="shell bar">
+<div class="brand"><img src="@@brand@@" width="34" height="34" alt="">Moonshot</div>
+<nav id="nav" aria-label="Main"></nav>
+<div class="actions"><button id="source" data-action="data"></button><button class="iconbtn" aria-label="About Moonshot" data-action="help" id="help"></button></div>
+</div></header>
+<main class="shell">
+<section id="optimizer">
+<div class="heading"><div><h1>Parlay optimizer</h1><div id="summary" class="muted"></div></div><button data-action="filters" class="secondary" id="filters"></button></div>
+<div id="alerts"></div>
+<form id="params" class="panel">
+<label>Stake<span class="control"><span>$</span><input id="stake" type="number" step=".01" min=".01" max="1000000" required value="30"></span></label>
+<label>Minimum return<span class="control"><span>$</span><input id="target" type="number" step=".01" min="0" max="1000000000" required value="14000"></span></label>
+<label>Max legs<span class="control"><select id="legs"></select></span></label>
+<button class="primary" id="optimize">Find parlays</button>
+</form>
+<div id="prompt" aria-live="polite"></div>
+<div id="layout">
+<div class="panel" id="list"><div id="modes"></div><div id="ranks"></div></div>
+<article class="panel" id="ticket"></article>
+</div>
+</section>
+<section id="board" hidden></section>
+<section id="tracker" hidden></section>
+<footer><span>Moonshot 1.0 · Paper analysis only</span><button data-action="help">How estimates work</button></footer>
+</main>
+<dialog id="modal" aria-labelledby="dialogtitle"><div id="contents"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<template id="licenses"><pre>@@notices@@</pre></template>
+<script>@@js@@</script>
+</body></html>

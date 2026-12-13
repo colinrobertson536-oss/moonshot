@@ -1,0 +1,20 @@
+// Pack the entire front end, notices and web worker into an offline file.
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), crypto=require('node:crypto');
+const root = path.resolve(__dirname,'..');
+const read = file => fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n');
+const asset = file => fs.readFileSync(path.join(root,'src',file)).toString('base64');
+const odds = read('src/odds.js');
+const worker = [odds,read('src/engine.js'),read('src/history.js'),read('src/worker.js')].join('\n');
+const example = JSON.stringify(JSON.parse(read('examples/history.json')));
+const script = [odds, 'const workerSource='+JSON.stringify(worker)+';', 'const example='+example+';', read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
+const hash = crypto.createHash('sha256').update(script,'utf8').digest('base64');
+const styles = read('src/main.css').replace('INTERDATA',asset('assets/inter.woff2')).replace('LUNARDATA',asset('assets/lunar.webp'));
+const brand = 'data:image/svg+xml;base64,'+asset('brand.svg');
+const notices = ['Inter','Lucide'].map(x=>read('src/assets/'+x+'-LICENSE.txt')).join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;');
+const html = read('src/index.html').replaceAll('@@brand@@',()=>brand)
+  .replace('@@hash@@',()=>hash).replace('@@icons@@',()=>read('src/assets/icons.svg'))
+  .replace('@@notices@@',()=>notices).replace('@@css@@',()=>styles).replace('@@js@@',()=>script);
+fs.mkdirSync(path.join(root,'dist'),{recursive:true});
+fs.writeFileSync(path.join(root,'dist','Moonshot.html'),html);
+console.log('Built dist/Moonshot.html ('+Buffer.byteLength(html)+' bytes)');

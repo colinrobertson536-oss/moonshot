@@ -1,0 +1,22 @@
+{
+  "name": "moonshot",
+  "productName": "Moonshot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-sport parlay comparison and paper tracking",
+  "main": "desktop/main.cjs",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "node --test test/*.test.cjs",
+    "package": "node scripts/package.cjs",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "pngjs": "7.0.0",
+    "resedit": "3.1.1"
+  }
+}
