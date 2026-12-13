@@ -7,11 +7,16 @@ const asset = file => fs.readFileSync(path.join(root,'src',file)).toString('base
 const odds = read('src/odds.js');
 const worker = [odds,read('src/engine.js'),read('src/history.js'),read('src/worker.js')].join('\n');
 const example = JSON.stringify(JSON.parse(read('examples/history.json')));
-const script = [odds, 'const workerSource='+JSON.stringify(worker)+';', 'const example='+example+';', read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
+const peer = read('node_modules/peerjs/dist/peerjs.min.js').split('//# sourceMappingURL=')[0];
+const script = [peer, odds, 'const workerSource='+JSON.stringify(worker)+';', 'const example='+example+';',
+  read('src/room-codec.js'), read('src/rooms.js'), read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
 const hash = crypto.createHash('sha256').update(script,'utf8').digest('base64');
 const styles = read('src/main.css').replace('INTERDATA',asset('assets/inter.woff2')).replace('LUNARDATA',asset('assets/lunar.webp'));
-const brand = 'data:image/svg+xml;base64,'+asset('brand.svg');
-const notices = ['Inter','Lucide'].map(x=>read('src/assets/'+x+'-LICENSE.txt')).join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;');
+const brand = 'data:image/svg+xml;base64,'+Buffer.from(read('src/brand.svg')).toString('base64');
+const packages = ['peerjs','sdp','eventemitter3','webrtc-adapter','peerjs-js-binarypack','@msgpack/msgpack'];
+const notices = ['Inter','Lucide'].map(x=>read('src/assets/'+x+'-LICENSE.txt'))
+  .concat(packages.map(name=>name+'\n'+read('node_modules/'+name+'/LICENSE'+(name==='webrtc-adapter'?'.md':''))))
+  .join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;');
 const html = read('src/index.html').replaceAll('@@brand@@',()=>brand)
   .replace('@@hash@@',()=>hash).replace('@@icons@@',()=>read('src/assets/icons.svg'))
   .replace('@@notices@@',()=>notices).replace('@@css@@',()=>styles).replace('@@js@@',()=>script);

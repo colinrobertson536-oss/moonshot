@@ -13,6 +13,23 @@ Compare multi-sport parlays, examine the same ticket across books and keep a pap
 
 On Windows, extract the full folder and launch **Moonshot.exe**. On Mac, check **About This Mac** for your chip, unzip the matching archive and move **Moonshot** into Applications. The Windows build is unsigned. Mac builds from Actions use local ad-hoc signatures without Apple notarization. The OS may warn or prevent launch. You can open the standalone HTML file instead. Checksums are in the release.
 
+## Invite your group
+
+Only the host needs a [The Odds API key](https://the-odds-api.com/). Everyone should use version 1.1 or later. The desktop app handles provider requests without browser cross-origin restrictions.
+
+1. **Host** — Open **Demo data**, enter your key, select a region and choose **Load leagues**. Pick the competitions you want and click **Get odds**. Select **Group room → Host live room**.
+2. **Invite** — Use **Copy invite code** and send the code privately. Keep the host app open and online. Anyone with the code can join, up to eight simultaneous guests. To change the code, end the room and create a new one.
+3. **Guests** — Open **Group room**, paste the code and select **Join room**. You can change your stake, target, sports and books without changing anyone else's settings. Paper tickets stay local.
+4. **Updates** — Only **Refresh group** on the host uses provider credits. Or turn on the optional five-minute timer in **Room details** for up to six refreshes. The app shows a credit estimate before you start. Each update refreshes the entire group at once. A failed refresh stops the timer and retains the timestamp of the last good board. Rooms expire after 30 minutes without fresh data. End the room before changing the source.
+
+To try it without a key, select **Group room → Host demo** on one device and join on another. Demo rooms always use fictional lines. Live rooms share upcoming games only, with no in-play markets.
+
+### Privacy and connectivity
+
+The provider key stays in host memory and goes only to The Odds API. Guests cannot trigger a provider request or control the host. Rooms share all loaded events, participants, start times, and prices for analysis, including those outside the host's current filters. The app excludes provider credentials, original event IDs, saved tickets, stakes and settings. Only share with people you trust. Recipients can retain information they have already seen.
+
+Each room uses a fresh random 128-bit invite code. The app derives a public room identifier separately from its AES-GCM encryption key. [PeerJS](https://peerjs.com/) handles signaling and WebRTC connections. PeerJS and ICE services can see network metadata and peers may learn one another's IP address. Restrictive firewalls can prevent connections. Try a different network or ask the host for a new code. Hosting requires no always-on Moonshot server.
+
 ## Try a comparison
 
 1. Set a stake, minimum total return including stake, and a maximum of 2–12 legs. Select **Find parlays**. Set the minimum to zero to see results without a threshold.
@@ -59,4 +76,4 @@ The release workflow builds on Windows and both Mac architectures, tests startup
 
 ## Notices
 
-The standalone app includes [Inter](src/assets/Inter-LICENSE.txt) and [Lucide](src/assets/Lucide-LICENSE.txt). Electron and Chromium notices are packaged with desktop downloads.
+The standalone app includes [Inter](src/assets/Inter-LICENSE.txt), [Lucide](src/assets/Lucide-LICENSE.txt) and [PeerJS](https://github.com/peers/peerjs). See **About Moonshot → Open source notices**. Electron and Chromium notices are packaged with desktop downloads.

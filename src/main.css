@@ -144,3 +144,17 @@ tr:last-child td{border:0}
  .options{grid-template-columns:1fr}.row{flex-wrap:wrap}.section .between{flex-wrap:wrap}
 }
 @media(max-width:400px){nav button .icon,#help{display:none}#modes{gap:0;margin:8px}#modes button{font-size:11px}.rank.labels{font-size:11px}.hero{background-size:auto,auto 91px,auto}}
+#roomBanner{margin-top:18px;border:1px solid #465740;background:#1b241a;color:#def6c9;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;flex-wrap:wrap}
+#roomBanner small{display:block;color:#bfceb3;margin-top:4px}
+#roomCode{font-family:monospace;font-size:15px;color:var(--acid);letter-spacing:0}
+#roomNotice{font-size:13px;color:#c5ced0;line-height:1.55}
+#room.connected{color:var(--acid);border-color:#546842}
+#roomDialog input{width:100%}
+@media(max-width:1000px){
+  .bar{flex-wrap:wrap;padding-top:14px}nav{order:3;width:100%;justify-content:center;margin-top:8px}
+}
+@media(max-width:620px){
+  #room,#source{font-size:12px;padding:8px;gap:6px}#room>.icon,#help{display:none}
+  .brand{font-size:17px}.brand img{width:24px;height:24px}.bar .actions{gap:4px}
+}
+@media(max-width:380px){.brand img{display:none}#source>.icon{display:none}#room,#source{padding:6px}}

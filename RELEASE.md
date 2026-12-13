@@ -1,4 +1,10 @@
-Compare multi-sport moneyline parlays, save hypothetical tickets and replay historical slates. The app opens with fictional examples. A personal [The Odds API](https://the-odds-api.com/) key is optional for pregame odds.
+**Invite-only group rooms** let one host share current pregame lines with up to eight guests. Everyone uses their own filters, optimizer and local paper tracker.
+
+1. The host opens **Demo data**, uses their own [The Odds API](https://the-odds-api.com/) key to load odds and selects **Group room → Host live room**.
+2. Guests open **Group room**, paste the private invite code and select **Join room**. They need no API key.
+3. The host keeps the app open and controls updates. Manual refresh is the default. Optional five-minute refreshes run up to six times and use the host's allowance. Rooms expire after 30 minutes without an update.
+
+Choose **Host demo** to try it with fictional prices. Only share codes with trusted friends. The encrypted WebRTC connection may expose network addresses to peers. The provider key stays private.
 
 | Device | Download and launch |
 | --- | --- |

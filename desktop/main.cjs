@@ -39,6 +39,8 @@ function openWindow() {
       for (let n = 0; n < 120; n++) {
         const ready = await main.webContents.executeJavaScript(
           "typeof window.moonFetch === 'function' && typeof window.require === 'undefined' && " +
+          "typeof window.Peer === 'function' && typeof window.MoonRooms.create === 'function' && " +
+          "typeof window.RoomCodec.derive === 'function' && Boolean(document.getElementById('room')) && " +
           "Boolean(document.querySelector('#ranks .rank[aria-pressed=true]'))"
         );
         if (ready) return app.exit(0);
@@ -58,7 +60,10 @@ app.whenReady().then(() => {
   local.setPermissionRequestHandler((contents, permission, answer) => answer(canWrite(contents, permission)));
   local.setPermissionCheckHandler(canWrite);
   local.webRequest.onBeforeRequest((details, answer) => {
-    const allowed = isApp(details.url) || /^(blob:|data:)/.test(details.url);
+    const signaling = details.resourceType === 'webSocket' &&
+      details.url.startsWith('wss://0.peerjs.com/peerjs?') &&
+      (details.webContentsId == null || details.webContentsId === main?.webContents.id);
+    const allowed = isApp(details.url) || /^(blob:|data:)/.test(details.url) || signaling;
     answer({ cancel: !allowed });
   });
   local.on('will-download', (event, item, contents) => {

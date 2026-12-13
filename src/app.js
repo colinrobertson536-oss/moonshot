@@ -20,12 +20,13 @@ let records=[];
 try {const list=JSON.parse(localStorage.getItem(key));if(Array.isArray(list)) records=list;} catch {}
 let page='optimizer',mode='chance',selected=0,events=MoonOdds.demo(),kind='Demo',updated='',warnings=[];
 let books=[],sports=[],lines,settings,decimal=false,lookup,worker,pending=0;
-let sessionKey='',catalog=[],chosen=[],region='us',toastTimer;
+let sessionKey='',catalog=[],chosen=[],region='us',toastTimer,snapshotAt=0;
+let autoTimer,autoLeft=0,refreshing=false,roomMessage='',received=false;
 const active=()=>events.filter(e=>sports.includes(e.sport));
 const allBooks=()=>unique(events.flatMap(e=>Object.keys(e.odds))).sort();
 const allSports=()=>unique(events.map(e=>e.sport)).sort();
 const selectedTicket=()=>lines?.[mode]?.[selected];
-const sourceName=()=>kind==='Demo'?'Demo data':kind==='Import'?'Imported odds':'Live odds';
+const sourceName=()=>received?(kind==='Demo'?'Room demo':'Room odds'):kind==='Demo'?'Demo data':kind==='Import'?'Imported odds':'Live odds';
 const detail=t=>t.legs.map(leg=>({e:lookup.get(leg.id),i:leg.index}));
 const bookTag=name=>{
   const palette=['#91b9ff','#e6b0ff','#7de2cf','#ffca83','#eaa4bc'];
@@ -61,7 +62,7 @@ function nav(to){
   summary();window.scrollTo(0,0);
 }
 function load(data,source,alerts=[]){
-  events=data;kind=source;warnings=alerts;updated=moment(Date.now());
+  events=data;kind=source;warnings=alerts;snapshotAt=Date.now();updated=moment(snapshotAt);
   lookup=new Map(events.map(e=>[e.id,e]));books=allBooks();sports=allSports();
   close();nav('optimizer');run();
 }
@@ -188,9 +189,10 @@ async function replay(raw,source){
   }catch(e){box.textContent='';if(box===$('replay'))report(e);}
 }
 function data(){
+  if(rooms.status())return room();
   const areas={us:'United States', 'us,us2':'US + additional US books',uk:'United Kingdom',au:'Australia',eu:'Europe',ca:'Canada',de:'Germany',fr:'France',se:'Sweden',fi:'Finland'};
-  show('Odds source',`<div class="stack"><h3>Upcoming moneylines</h3>
-    <div class="muted">Use your key from <strong>the-odds-api.com</strong>. It stays in memory until you clear it or close the app. Refreshes are manual.</div>
+  show('Odds source',`<div class="stack"><div class="between wrap"><span>Have a group code?</span>${btn('room','Join room','orbit')}</div><h3>Upcoming moneylines</h3>
+    <div class="muted">Use your key from <strong>the-odds-api.com</strong>. It stays in memory until you clear it or close the app. Refreshes are manual by default.</div>
     <label>API key<input id="api" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
     <label>Sportsbook region<select id="region">${Object.entries(areas).map(([code,name])=>`<option value="${code}" ${region===code?'selected':''}>${name}</option>`).join('')}</select></label>
     <div class="row">${btn('catalog','Load leagues','radio','secondary flex')}${btn('clear','Clear key','','iconbtn')}</div>
@@ -244,10 +246,139 @@ function help(){
     <h3>Read the estimates</h3><p>For each event, Moonshot converts each price to an implied probability and divides by the sum across outcomes to remove the book’s margin proportionally. It averages across available books, sometimes just one, then multiplies across legs assuming independence. Correlation, market bias and stale prices can distort these estimates.</p>
     <p>Break-even chance equals stake divided by gross return. Average net equals estimated chance times gross return minus stake. Neither measure predicts the outcome of a ticket.</p>
     <h3>Know the limits</h3><p>Large searches use an approximation for chance and value. Maximum payout remains exact for the supplied prices under this model. Books may reject a combination, change odds or cap a payout. The model assumes every leg settles with no voids. There is no betting or account integration.</p>
-    <p>Demo events and books are fictional. Paper tickets stay on this device. Live data requires a user-provided key from The Odds API and costs credits per selected league and region.</p>
-    <details><summary>Open source notices · Inter and Lucide</summary>${$('licenses').innerHTML}</details>`);
+    <p>Demo events and books are fictional. Paper tickets stay on this device. Live data requires a key from The Odds API on the host only. Guests join with an invite code.</p>
+    <h3>Group rooms</h3><p>Only the host can refresh prices. Updates share all loaded events and books, regardless of filters. PeerJS connects the group over WebRTC. The signaling service and network peers may learn IP addresses. Share codes only with people you trust. Leaving ends the session on this device.</p>
+    <details><summary>Open source notices</summary>${$('licenses').innerHTML}</details>`);
+}
+const rooms=MoonRooms.create({
+  onChange: roomStatus,
+  onSnapshot(board){
+    const first=!received;
+    received=true;
+    sync(board.events,board.kind,board.updatedAt,[],first);
+    if(first){
+      close();nav('optimizer');
+      notify(board.kind==='Demo'?'Joined a fictional demo room':'Joined the shared odds board');
+    }
+  },
+  onStop(reason,role){
+    stopAuto();
+    refreshing=false;
+    roomMessage=reason;
+    if(role==='guest'&&received){
+      received=false;
+      load(MoonOdds.demo(),'Demo');
+      roomMessage=(reason||'You left the room.')+' Showing fictional demo data.';
+    }
+    if(roomMessage)notify(roomMessage);
+  }
+});
+function sync(next,source,when,notices,reset=false){
+  const keepAllBooks=reset||books.length===allBooks().length;
+  const keepAllSports=reset||sports.length===allSports().length;
+  events=next; kind=source;snapshotAt=when;updated=moment(when);warnings=notices;
+  lookup=new Map(events.map(e=>[e.id,e]));
+  books=keepAllBooks?allBooks():allBooks().filter(v=>books.includes(v));
+  sports=keepAllSports?allSports():allSports().filter(v=>sports.includes(v));
+  if($('modal').open&&$('format'))close();
+  if(page==='board')board();
+  summary();run();
+}
+function stopAuto(){
+  clearTimeout(autoTimer);
+  autoTimer=null;autoLeft=0;
+}
+function nextAuto(){
+  clearTimeout(autoTimer);
+  if(autoLeft>0)autoTimer=setTimeout(()=>refreshRoom(true),300000);
+}
+function toggleAuto(){
+  if(autoLeft)stopAuto();
+  else if(rooms.status()?.role==='host'&&kind==='Live'){
+    autoLeft=6;nextAuto();
+  }
+  roomStatus();
+}
+async function refreshRoom(automatic=false){
+  if(refreshing||!rooms.status()?.connected||rooms.status().role!=='host')return;
+  const id=rooms.status().code;
+  if(automatic){
+    if(!autoLeft)return;
+    autoLeft--;
+  }
+  refreshing=true;roomMessage='';roomStatus();
+  try {
+    const fresh=kind==='Demo'?{events:MoonOdds.demo(),warnings:[]}:await MoonOdds.live(sessionKey,chosen,region.split(','));
+    if(id!==rooms.status()?.code)return;
+    if(!fresh.events.length||fresh.warnings.length)throw new Error(fresh.warnings[0]||'No fresh prices available.');
+    const now=Date.now();
+    await rooms.update(fresh.events,kind,now);
+    if(id!==rooms.status()?.code)return;
+    sync(fresh.events,kind,now,[]);
+    roomMessage='Board refreshed.'+(fresh.remaining!=null?' '+fresh.remaining+' credits left.':'');
+    if(autoLeft)nextAuto();
+  }catch(e){
+    if(id!==rooms.status()?.code)return;
+    stopAuto();roomMessage='Refresh failed. Previous lines remain. '+e.message;
+  }finally{
+    if(id===rooms.status()?.code){refreshing=false;roomStatus();}
+  }
+}
+function roomStatus(){
+  const s=rooms.status(),isHost=s?.role==='host';
+  const label=s?(s.connected?(isHost?'Hosting · '+s.count:'Joined room'):'Connecting…'):'Group room';
+  html('room',icon('orbit')+label);
+  $('room').classList.toggle('connected',!!s?.connected);
+  $('roomBanner').hidden=!s&&!roomMessage;
+  const credit=chosen.length*region.split(',').length;
+  const stamp=new Date(snapshotAt).toLocaleTimeString('en-US');
+  const state=kind==='Demo'?'Fictional demo':'Pregame odds';
+  const text=s?.connected?`${state} · ${isHost?'Hosting for '+s.count+' of 8 guests':'Shared by host'} · ${stamp}`:s?'Connecting to group…':'Room ended';
+  const cap=kind==='Live'?'Up to '+credit+' credits per refresh. ':'';
+  const hint=s?.connected?(isHost?cap+(autoLeft?'Auto-refreshes left · '+autoLeft:'Manual refresh.'):'The host controls updates. Your settings and paper tickets stay local.'):'';
+  const updateBtn=refreshing?'<button disabled>Refreshing…</button>':btn('refreshRoom',kind==='Demo'?'Refresh demo':'Refresh group','rotate-ccw');
+  html('roomBanner',`<div class="flex"><strong>${text}</strong><small>${hint} ${esc(roomMessage)}</small></div><div class="inline">${s?.connected&&isHost?updateBtn:''}${s?btn('room','Room details'):btn('dismissRoom','Dismiss')}</div>`);
+  if($('roomDialog')&&$('modal').open)room();
+}
+function room(){
+  const s=rooms.status();
+  const intro=`<div id="roomDialog" class="stack">${roomMessage?'<div class="note alert" role="status">'+esc(roomMessage)+'</div>':''}`;
+  if(!s){
+    const canHost=kind==='Live'&&sessionKey&&chosen.length;
+    const hosting=canHost?
+      `<p>Share all ${events.length} loaded events and their prices. Keep this window open while your group is connected. Only your refreshes use credits.</p>${btn('host','Host live room','radio','primary')}`:
+      `<p>Only the host needs a key. Load upcoming games from The Odds API, then return here to start a live room. Keep the host window open.</p><div class="inline">${btn('data','Load live odds','radio','primary')}${kind==='Demo'?btn('host','Host demo','flask-conical'):''}</div>`;
+    show('Group room',intro+`<label>Invite code<input id="invite" autocomplete="off" autocapitalize="none" maxlength="64" spellcheck="false" placeholder="Paste a code from your host"></label>
+      ${btn('join','Join room','orbit','primary')}
+      <div><hr><h3>Host a room</h3>${hosting}</div>
+      <div id="roomNotice">Up to eight guests. Your key, filters and paper tickets stay private. Rooms use PeerJS and WebRTC. Network addresses may be visible to connected peers and services. Only join or invite people you trust.</div></div>`);
+    return;
+  }
+  if(!s.connected){
+    show('Connecting…',intro+`<p>Setting up a private connection with the group.</p>${btn('leave','Cancel')}</div>`);
+    return;
+  }
+  const auto=kind==='Live'?`<label class="check"><input id="auto" type="checkbox" ${autoLeft?'checked':''} ${refreshing?'disabled':''}>Refresh every 5 minutes for 30 minutes</label><small>Up to ${(autoLeft||6)*chosen.length*region.split(',').length} additional provider credits. Stops if a refresh fails.</small>`:'';
+  show(s.role==='host'?'Hosting a room':'Connected to a room',intro+
+    (s.role==='host'?`<div class="inline"><strong>${s.count} / 8 guests connected</strong> · ${kind==='Demo'?'Fictional demo':'Live pregame odds'}</div>
+      <label>Private invite code<input readonly spellcheck="false" id="roomCode" value="${esc(s.code)}"></label>
+      ${btn('inviteCopy','Copy invite code','copy','primary')}
+      <p>Anyone with this code can join. Share it privately. Your entire loaded board updates together. Guests set their own filters. Keep Moonshot open.</p>${auto}`:
+      `<p>${kind==='Demo'?'These are fictional demo events.':'Your host shares pregame odds.'} You can compare any of the shared games and books on your device. Only the host can refresh the lines.</p>`)+
+    `<small>The room closes after 30 minutes without fresh data.</small><div class="between">${btn('leave',s.role==='host'?'End room':'Leave room','x')}${btn('close','Done','check')}</div></div>`);
 }
 const actions={
+  room,
+  host(){roomMessage='';if(kind==='Demo')snapshotAt=Date.now();return rooms.host({events,kind,updatedAt:snapshotAt});},
+  join(){const code=$('invite').value;roomMessage='';return rooms.join(code);},
+  async inviteCopy(){
+    const input=$('roomCode');input.select();
+    try{await navigator.clipboard.writeText(input.value);$('contents').querySelector('[data-action=inviteCopy]').textContent='Code copied';}
+    catch{$('error').textContent='Code selected. Use your keyboard to copy it.';}
+  },
+  leave(){close();rooms.end();},
+  dismissRoom(){roomMessage='';roomStatus();},
+  refreshRoom:()=>refreshRoom(false),
   page:nav,filters,apply,help,close,data,copy,save,history,
   all(){ $('target').value='0';run(); },
   back(){nav('optimizer');},
@@ -273,6 +404,7 @@ document.addEventListener('click',async ev=>{
 });
 document.addEventListener('change',async ({target:el})=>{
   try {
+    if(el.id==='auto')toggleAuto();
     if('result' in el.dataset){
       write(records.map((r,i)=>i===Number(el.dataset.result)?{...r,status:el.value}:r));tracker();
     }
@@ -301,6 +433,8 @@ document.addEventListener('input',({target:el})=>{
 $('modal').addEventListener('close',()=>{if(!$('modal').open)html('contents','');});
 $('params').addEventListener('submit',ev=>{ev.preventDefault();run();});
 html('help',icon('circle-help'));
+roomStatus();
+window.addEventListener('pagehide',()=>rooms.end());
 html('optimize',icon('search')+' Find parlays');
 html('legs',Array.from({length:11},(_,i)=>`<option value="${i+2}" ${i===6?'selected':''}>${i+2} legs</option>`).join(''));
 load(events,'Demo');
