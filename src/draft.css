@@ -110,6 +110,8 @@
 .draft-size{font-weight:480;margin-left:3px;letter-spacing:-.01em}
 .draft-stake{display:flex;align-items:center;gap:22px;justify-content:space-between;margin-top:13px}
 .draft-stake .control{height:38px;width:56%}
+.draft-day{margin-top:14px}
+.draft-date{display:block;padding-left:25px;margin-top:5px;color:var(--mint)}
 .draft-placeholder{text-align:center;border-top:1px solid var(--line);padding:25px 6px 16px;display:grid;justify-items:center;gap:8px}
 .draft-placeholder .icon{width:32px;height:32px;color:var(--acid);margin-bottom:5px}
 .draft-pick{display:grid;grid-template-columns:minmax(0,1fr) auto 32px;align-items:center;gap:8px;font-size:13px;overflow-wrap:anywhere}

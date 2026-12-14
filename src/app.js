@@ -10,6 +10,9 @@ const money=(n,d=2)=>Math.abs(n)>=1e10?'$'+number(n):n.toLocaleString('en-US',{s
 const percent=MoonPricing.percent;
 const odds=n=>decimal?n.toFixed(2):n>=2?'+'+number((n-1)*100):'−'+number(100/(n-1));
 const moment=s=>new Date(s).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const dateLabel=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'});
+const ticketDate=t=>dateLabel.format(new Date(lookup.get(t.legs[0].id).start));
+let previousType=null,midnightTimer;
 const metric=(label,value,cls='')=>`<div><small>${label}</small><b class="${cls}">${value}</b></div>`;
 const sign=n=>n<0?'negative':n>0?'positive':'';
 const unique=data=>Array.from(new Set(data));
@@ -119,11 +122,14 @@ function syncChance(){
   const mixed=slate.requiredGroups.length>1;
   for(const opt of $('legs').options)opt.disabled=mixed&&+opt.value<slate.requiredGroups.length;
   const type=$('ticketType');
-  if(mixed){
+  if(mixed||$('sameDay').checked){
+    if(previousType===null)previousType=type.value;
     type.value='parlays';
     if(slate.requiredGroups.length<=12 && +$('legs').value<slate.requiredGroups.length)$('legs').value=slate.requiredGroups.length;
+  }else if(previousType!==null){
+    type.value=previousType;previousType=null;
   }
-  type.disabled=mixed;
+  type.disabled=mixed||$('sameDay').checked;
   const single=type.value==='singles';
   $('legs').disabled=single;
   $('legs').closest('label').hidden=single;
@@ -133,13 +139,18 @@ function syncChance(){
 }
 function readSettings(limit=100){
   return {stake:+$('stake').value,minChance:mode==='near'&&$('longShot').checked ? .001 : +$('hitFloor').value/100,
-    requiredGroups:slate.requiredGroups,nearGoal:mode==='near'?15000:null,
+    requiredGroups:slate.requiredGroups,nearGoal:mode==='near'?15000:null,sameDay:$('sameDay').checked,
     minLegs:$('ticketType').value==='parlays'?2:1,maxLegs:$('ticketType').value==='singles'?1:+$('legs').value,
     books:books.slice(),limit};
 }
 async function run(limit=100){
   const fights=fightBoard();
   clearTimeout(searchTimer);slate=mix.read(currentGames(),kind,fights?.rows);syncChance();
+  clearTimeout(midnightTimer);
+  if($('period').value==='today'){
+    const next=new Date();next.setHours(24,0,0,0);
+    midnightTimer=setTimeout(()=>run(),Math.max(50,next.getTime()-Date.now()+20));
+  }
   $('viewCard').hidden=!fights;
   if(fights){
     $('viewCard').textContent='View UFC Dallas · '+fights.priced+'/'+fights.rows.length+' priced';
@@ -164,7 +175,7 @@ async function run(limit=100){
     return;
   }
   if(slate.issue||!active().length){
-    const reason=slate.issue||'No events match these dates and sports.';
+    const reason=slate.issue||($('period').value==='today'?'No more events today for these sports.':'No events match these dates and sports.');
     if(fights&&!fights.priced&&$('verifiedCard').checked&&slate.missing.includes('mma')){
       html('prompt',`<div class="panel empty" style="margin-top:20px">${icon('list-filter')}<h2>${esc(reason)}</h2><p class="muted">${esc(fights.note)} Only fights with eligible odds can be combined with other picks.</p><div class="inline">${btn('showCard','View all '+fights.rows.length+' fights','ticket','primary')}${btn('clearMix','Clear sport and date filters')}</div></div>`);
       return;
@@ -179,6 +190,10 @@ async function run(limit=100){
     html('prompt',`<div class="panel empty" style="margin-top:20px">${icon('list-filter')}<h2>No single book covers all selected sports</h2><p class="muted">The prices you loaded are split across books. Check your book filters, widen the dates or refresh later.</p>${btn('filters','Choose sportsbooks')}</div>`);
     return;
   }
+  if(settings.sameDay&&!MoonMix.sameDayBook(active(),settings.requiredGroups,settings.books)){
+    html('prompt',`<div class="panel empty" style="margin-top:20px">${icon('list-filter')}<h2>No same-day parlays available</h2><p class="muted">A single book needs at least two events on one local date, including every required sport. Check the dates or sportsbooks.</p><div class="inline">${btn('allowDates','Allow different dates')}${btn('filters','Choose sportsbooks')}</div></div>`);
+    return;
+  }
   try {
     const job=task(active(),settings);
     worker=job.child;
@@ -191,9 +206,9 @@ function render(){
   const rows=lines[mode];
   $('layout').hidden=!rows.length;
   if(!rows.length){
-    const type=settings.minLegs===2?'parlays':settings.maxLegs===1?'singles':'tickets';
-    const note=settings.requiredGroups.length>1?'Every selected sport must have a pick at the same sportsbook. The chance cutoff and $20,000 return cap still apply.':settings.minLegs===2?'Each parlay needs at least two events at a single book. You can include singles or adjust the chance control.':'Try a different chance or choose more leagues and books.';
-    html('prompt',`<div class="panel empty" style="margin-top:20px">${icon('list-filter')}<h2>No ${type} found at ${percent(settings.minChance)} or higher</h2><p class="muted">${note}${lines.stats.approximate?' This search covered a subset of possible tickets.':''}</p><div class="inline">${settings.requiredGroups.length>1?btn('clearMix','Clear sport and date filters'):settings.minLegs===2?btn('includeSingles','Include singles','plus'):''}${btn('filters','Edit filters')}</div></div>`);
+    const type=settings.sameDay?'same-day parlays':settings.minLegs===2?'parlays':settings.maxLegs===1?'singles':'tickets';
+    const note=settings.sameDay?'No same-day ticket met your current filters. Try another date or check the chance cutoff.':settings.requiredGroups.length>1?'Every selected sport must have a pick at the same sportsbook. The chance cutoff and $20,000 return cap still apply.':settings.minLegs===2?'Each parlay needs at least two events at a single book. You can include singles or adjust the chance control.':'Try a different chance or choose more leagues and books.';
+    html('prompt',`<div class="panel empty" style="margin-top:20px">${icon('list-filter')}<h2>No ${type} found at ${percent(settings.minChance)} or higher</h2><p class="muted">${note}${lines.stats.approximate?' This search covered a subset of possible tickets.':''}</p><div class="inline">${settings.sameDay?btn('allowDates','Allow different dates'):settings.requiredGroups.length>1?btn('clearMix','Clear sport and date filters'):settings.minLegs===2?btn('includeSingles','Include singles','plus'):''}${btn('filters','Edit filters')}</div></div>`);
     return;
   }
   $('prompt').textContent='';
@@ -204,12 +219,14 @@ function render(){
   const showing=lines.stats.truncated?'Showing '+count+' ranked tickets':'Showing '+count+' of '+rows.length;
   const qualifier=approx?'Large board · approximate ranking':lines.stats.truncated?'Top results':'Ranked by '+modes[mode].toLowerCase();
   $('rankSummary').textContent=`${showing} · ${percent(settings.minChance)}+ estimated · ${qualifier}`;
+  if(settings.sameDay)$('rankSummary').textContent+=' · Same day only';
+  const rankBook=t=>settings.sameDay?`<span class="rank-book">${bookTag(t.book)}<small>${ticketDate(t)}</small></span>`:bookTag(t.book);
   const metricName=mode==='value'?'Avg. net':'Est. chance';
   const explain=approx?'Some qualifying tickets may be missing':'Sorted for these prices';
   const noValue=lines.value[0].ev<=0?' No positive expected value found.':'';
   if(noValue)$('rankSummary').textContent+='.'+noValue;
   html('ranks',`<div class="rank labels"><span>#</span><span>Sportsbook</span><span>Legs</span><span>Return</span><span>${metricName}</span><span></span></div>`+
-    rows.slice(0,count).map((r,i)=>`<button class="rank" data-action="select" data-idx="${i}" aria-pressed="${i===selected}"><span>${String(i+1).padStart(2,'0')}</span>${bookTag(r.book)}<span>${r.legs.length}</span><span class="gross">${money(r.gross)}</span><span>${mode==='value'?money(r.ev):percent(r.probability)}</span>${icon('chevron-right')}</button>`).join('')+
+    rows.slice(0,count).map((r,i)=>`<button class="rank" data-action="select" data-idx="${i}" aria-pressed="${i===selected}"><span>${String(i+1).padStart(2,'0')}</span>${rankBook(r)}<span>${r.legs.length}</span><span class="gross">${money(r.gross)}</span><span>${mode==='value'?money(r.ev):percent(r.probability)}</span>${icon('chevron-right')}</button>`).join('')+
     (more?btn('moreTickets','Show more tickets','plus','secondary more-results'):'')+
     `<div class="hint">${number(lines.stats.evaluated)} comparisons · ${explain}.${lines.stats.truncated&&settings.limit===1000?' Up to 1,000 tickets per ranking. Narrow your filters for a smaller search.':''}</div>`);
   const t=selectedTicket(),stake=settings.stake;
@@ -219,7 +236,7 @@ function render(){
   const quotes=Object.entries(t.returns).sort((a,b)=>b[1]-a[1]).map(([name,value])=>`<div class="quote ${name===t.book?'top':''}">${bookTag(name)}<b>${money(value)}</b></div>`).join('');
   html('ticket',`<div class="hero"><div class="eyebrow">Estimated return · ${(t.gross/stake).toFixed(2)}× stake</div><div class="total">${money(t.gross)}</div>${gap}<div class="row">${money(t.gross-stake)} profit if it wins · ${money(stake)} at risk · ${odds(t.gross/stake)}</div></div>
     <div class="stats">${metric('Est. chance',percent(t.probability))}${metric('Break-even',percent(stake/t.gross))}${metric('Avg. net',money(t.ev),sign(t.ev))}</div>
-    <div class="section"><div class="between spacer"><h3>${t.legs.length===1?'Single':t.legs.length+'-leg parlay'}</h3><div class="row">${btn('copy','Copy','copy','iconbtn')}${btn('save','Track ticket','bookmark','primary')}</div></div>${picks}${btn('editTicket','Edit in builder','ticket','secondary ticket-edit')}</div>
+    <div class="section"><div class="between spacer"><h3>${t.legs.length===1?'Single':t.legs.length+'-leg parlay'}</h3><div class="row">${btn('copy','Copy','copy','iconbtn')}${btn('save','Track ticket','bookmark','primary')}</div></div>${settings.sameDay?'<p class="ticket-day">'+ticketDate(t)+' · Local time</p>':''}${picks}${btn('editTicket','Edit in builder','ticket','secondary ticket-edit')}</div>
     <div class="section"><h3>Same picks across books</h3><div class="quotes">${quotes}</div>
     <div class="hint">Returns include your stake. Eligibility, price changes and payout limits can change the final quote.</div></div>`);
 }
@@ -273,6 +290,7 @@ function fightBoard(){
 }
 const panelOptions={
   getFightBoard:fightBoard,
+  sameDay:()=>$('sameDay').checked,setSameDay:checked=>{$('sameDay').checked=checked;run();},
   getEvents:currentGames,getBooks:()=>books,getStake:()=>settings?.stake||30,getSource:description,
   onDraft:openDraft,onCompare:openCompare,getDecimal:()=>decimal,
   onTrack:t=>save(t),onCopy:t=>copy(t),onRefresh:refreshBoard
@@ -336,7 +354,7 @@ function tracker(){
   `<div class="panel empty">${icon('ticket')}<h2>No paper tickets yet</h2><p class="muted">Choose a result in the builder or optimizer and select Track ticket to save its picks and prices.</p>${btn('back','Go to optimizer','arrow-right','primary')}</div>`));
 }
 function history(){
-  show('Backtest',`<p>Replay the top ticket on each historical slate using pregame prices and recorded winners. This uses all sports and books in the file.</p>
+  show('Backtest',`<p>Replay the top ticket on each historical slate using pregame prices and recorded winners. This uses all sports and books in the file.${settings?.sameDay?' Same day only is active.':''}</p>
   <p>${money(settings.stake)} stake · ${percent(settings.minChance)}+ estimated chance · ${settings.maxLegs===1?'Singles':settings.minLegs+'–'+settings.maxLegs+' legs'}</p>
   <div class="stack"><label>Ranking<select id="objective">${Object.entries(modes).map(([k,v])=>`<option value="${k}" ${k===mode?'selected':''}>${v}</option>`).join('')}</select></label>
   <small>Use a JSON file with a slates array. Each slate needs pregame odds and a winners object keyed by event ID.</small>
@@ -533,7 +551,7 @@ function help(){
   show('How Moonshot works',`<p>Draft one to twelve selections on different events at a single sportsbook. Refresh to reprice the ticket. Prices are pregame moneylines. Use Slip reader to check a screenshot locally, then verify every price. The optimizer keeps the highest estimated return available for each unique set of picks.</p>
     <h3>Combining sports</h3><p>Choose sports and dates in Optimizer. Keep Include every selected sport checked for a pick from each at one sportsbook. Near $15K sorts by distance from $15,000. All ranked tickets stay at or below $20,000 including your stake. You can refresh as lines change.</p>
     <h3>Reading the odds</h3><p>Favorite means the side with the highest estimated chance across the books. This can be less than 50% in a three-way market. In View prices, the shortest odds mark that book’s favorite. At +150, a $30 win earns $45 profit. At −150, it earns $20. Total return also includes the $30 stake.</p>
-    <h3>Choose sports and dates</h3><p>Select the leagues to include. With two or more selected, each one must appear unless you uncheck that option. Dallas matches the January 16, 2027 UFC card by fighter pairs and Dallas date. Other sports can be on different dates. Choose Jan 16 in the date menu for the same Dallas day. A changed fight may no longer match.</p>
+    <h3>Choose sports and dates</h3><p>Same day only keeps all legs on one local calendar date, even if your search spans a week. Choose Today for events before local midnight. Select the leagues to include. With two or more selected, each one must appear unless you uncheck that option. Dallas matches the January 16, 2027 UFC card by fighter pairs and Dallas date. Other sports can be on different dates. Choose Jan 16 in the date menu for the same Dallas day. A changed fight may no longer match.</p>
     <h3>Compare the rankings</h3><p>Choose a minimum estimated chance from 1% to 99%. Near $15K ranks by distance to $15,000 without changing your cutoff. Its optional 0.1% setting allows tickets with up to a 99.9% modeled loss chance. Leaving that mode restores the slider. All automated results have a $20,000 gross cap. <b>Highest payout</b> sorts qualifying tickets by total return including the stake. <b>Best chance</b> sorts by estimated win probability. <b>Best value</b> ranks by estimated average net, which can still be negative.</p>
     <h3>Read the estimates</h3><p>For each event, Moonshot converts each price to an implied probability and divides by the sum across outcomes to remove the book’s margin proportionally. It averages across available books, sometimes just one, then multiplies across legs assuming independence. Correlation, market bias and stale prices can distort these estimates.</p>
     <p>Break-even chance equals stake divided by gross return. Average net equals estimated chance times gross return minus stake. Neither measure predicts the outcome of a ticket.</p>
@@ -786,6 +804,7 @@ const actions={
   stopOpening,
   refreshBoard,
   clearMix(){mix.clear();return run();},
+  allowDates(){$('sameDay').checked=false;return run();},
   nearSwitch(){mode=mode==='near'?'payout':'near';return run();},
   floor(value){$('longShot').checked=false;$('hitFloor').value=value;return run();},
   includeSingles(){$('ticketType').value='any';return run();},

@@ -12,6 +12,12 @@
 #mix .mix-reset{color:var(--dim);font-size:12px}
 #mix .mix-dates{justify-content:start;align-items:end}
 #mix .mix-dates small{padding-bottom:8px}
+#mix .mix-window{gap:10px}
+#mix .mix-window .check{border:1px solid var(--line);border-radius:9px;background:#111519;padding:9px 11px}
+#mix .mix-window .check:has(:checked){border-color:#6d864b;background:#283420;color:var(--acid)}
+.rank-book{min-width:0;display:grid;justify-items:start;gap:3px}
+.rank-book small{font-size:11px;color:var(--mint)}
+#ticket .ticket-day{color:var(--mint);font-size:13px;margin:0 0 10px}
 #mix .check,#goalBar .check{display:flex;gap:7px;font-size:13px;align-items:center;cursor:pointer;line-height:1.4}
 #mix #viewCard{color:var(--mint);background:#1c2929;border-color:#2d4a44}
 #mix #viewCard:hover{background:#233b34}

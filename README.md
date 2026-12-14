@@ -57,6 +57,10 @@ The card counts only matched, eligible two-way quotes. **Awaiting odds** means n
 
 ### Mix sports and dates
 
+**Same day only** in Optimizer or Builder keeps each parlay on one local calendar date using scheduled start times. Leave **All upcoming dates** selected to compare tickets across different days. Select **Today · local time** for the rest of today, or **Choose dates** for a custom range. The date under each sportsbook identifies the day of that ticket. The date filter does not change the provider request.
+
+In Builder the first pick sets the date. Remove all picks to start on another day, or turn off **Same day only**. Turning it on for an existing multi-date ticket preserves the picks and suspends the quote until the dates match. The switch is shared between Builder and Optimizer during the session.
+
 1. Load the leagues you want from **Odds source** or your room. Then open **Optimizer** and choose sports. **Include every selected sport** requires at least one pick from each on the same ticket at one book. Uncheck it to pool those leagues. The other app tabs keep the full board.
 2. Pick all upcoming events, a rolling 24 hours or seven days, or an inclusive date range in your local time. **All imported dates** can also show past events in a saved file. Future games need posted moneylines. Refresh to see changes.
 3. Load MMA and college basketball. **UFC Dallas + college hoops** matches listed fighter pairs on that card’s Dallas date with any upcoming college basketball game. Select **Jan 16 · Dallas time** to limit both sports to the same date. Check for substitutions or name changes.

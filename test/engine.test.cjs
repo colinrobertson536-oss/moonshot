@@ -6,6 +6,59 @@ const event = (id, odds, outcomes = ['Left', 'Right']) => ({ id, outcomes, odds 
 const close = (a, b) => assert.ok(Math.abs(a - b) <= 1e-10 * Math.max(1, Math.abs(b)), a + ' != ' + b);
 const key = ticket => JSON.stringify(ticket.legs);
 
+test('same-day searches split at local midnight, ranking tickets from every date together', () => {
+  const at = (id, day, hour, price) => ({
+    ...event(id, { A: [price, 1.25] }),
+    start: new Date(2027, 0, day, hour, 15).toISOString()
+  });
+  const rows = [at('a', 16, 0, 3), at('b', 17, 0, 6), at('c', 16, 23, 5), at('d', 17, 23, 2)];
+  rows[2].start = Date.parse(rows[2].start);
+  const options = {stake: 10, maxLegs: 2, nearGoal: 120, sameDay: true};
+  const result = search(rows, options);
+  assert.equal(result.peak.gross, 150);
+  assert.equal(result.near[0].gross, 120);
+  assert.deepEqual(result.stats, {approximate:false, evaluated:8, truncated:false});
+  for (const ranking of ['payout','chance','value','near']) {
+    assert.equal(result[ranking].length, 8);
+    for (const t of result[ranking]) assert.ok(['ac','bd'].includes(t.legs.map(l=>l.id).join('')));
+    assert.deepEqual(search(rows, {...options,limit:2})[ranking], result[ranking].slice(0,2));
+  }
+  assert.ok(search(rows, {...options,limit:4}).stats.truncated);
+  assert.equal(search(rows, {...options,sameDay:false}).peak.gross, 300);
+});
+
+test('same-day mode ignores invalid dates and deduplicates ids across dates before matching groups', () => {
+  const at = (id, start, group, odds={A:[2,2]}) => ({...event(id, odds), start, group});
+  const day1 = new Date(2027, 0, 16, 12).getTime();
+  const day2 = new Date(2027, 0, 17, 12).getTime();
+  const rows = [at('a',day1,'mma'),at('a',day2,'mma'),at('b',day2,'hoops'),
+    at('c',undefined,'mma'),at('d',null,'hoops'),at('e','not a date','hoops'),at('f',NaN,'mma')];
+  const opts = {stake:30, sameDay:true, requiredGroups:['mma','hoops']};
+  assert.equal(search(rows,opts).peak,null);
+  assert.equal(search(rows,{stake:30,sameDay:true,minLegs:1}).payout.length,4);
+  rows.push(at('g',day1,'hoops',{B:[2,2]}));
+  assert.equal(search(rows,opts).peak,null);
+  rows.push(at('h',day1,'mma',{B:[2,2]}));
+  assert.equal(search(rows,opts).peak.book,'B');
+  assert.equal(search(rows,{...opts,books:['A']}).peak,null);
+  assert.equal(search(rows,{...opts,minChance:0.26}).peak,null);
+  assert.equal(search(rows,{...opts,stake:5000}).peak.gross,20000);
+  assert.equal(search(rows,{...opts,stake:5001}).peak,null);
+});
+
+test('same-day mode also isolates approximate searches and keeps later exact tickets', () => {
+  const rows = Array.from({length:65}, (_,i)=>({
+    ...event(i,{A:[2,2]}), start: new Date(2027,0,16,12).getTime()
+  }));
+  for(const id of [65,66])rows.push({...event(id,{A:[10,1.1]}),start:new Date(2027,0,17,12).getTime()});
+  const result = search(rows,{stake:30,sameDay:true,nearGoal:3000,limit:10});
+  assert.ok(result.stats.approximate && result.stats.truncated);
+  assert.equal(result.near[0].gross,3000);
+  for(const ticket of [...result.near,...result.value,...result.chance,...result.payout]){
+    assert.equal(new Set(ticket.legs.map(leg=>rows[leg.id].start)).size,1);
+  }
+});
+
 test('allow exact gross cap despite binary price multiplication roundoff', () => {
   const rows = [1.6, 1.25, 31.25, 12.5].map((n, i) => event(i, { A: [n, 1.1] }));
   const ticket = search(rows, { stake: 25.6, minLegs: 4 }).peak;

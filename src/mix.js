@@ -12,8 +12,26 @@
     }
     return [...coverage.values()].some(groups=>requiredGroups.every(g=>groups.has(g)));
   }
+  function sameDayBook(events,requiredGroups,books){
+    const calendar=new Map(),selected=new Set(books);
+    for(const event of events){
+      const date=day(event);
+      if(!date)continue;
+      if(!calendar.has(date))calendar.set(date,new Map());
+      const byBook=calendar.get(date);
+      for(const book of Object.keys(event.odds)){
+        if(!selected.has(book))continue;
+        if(!byBook.has(book))byBook.set(book,{ids:new Set(),groups:new Set()});
+        const row=byBook.get(book);
+        row.ids.add(event.id);row.groups.add(event.group);
+        if(row.ids.size>=2&&requiredGroups.every(g=>row.groups.has(g)))return true;
+      }
+    }
+    return false;
+  }
   function select(events,options={},now=Date.now()){
     const {groups=[],requireAll=true,from='',to='',period='future',card=false}=options;
+    const today=period==='today'?day({start:now}):'';
     const requiredGroups=requireAll?Array.from(new Set(groups)):[];
     const names=new Map(top);
     for(const event of events)names.set(group(event),label(event));
@@ -21,6 +39,7 @@
     for(const e of events){
       const start=typeof e.start==='number'?e.start:Date.parse(e.start),g=group(e);
       if(!Number.isFinite(start)||period!=='import'&&start<=now)continue;
+      if(today&&day(e)!==today)continue;
       if(period==='24h'&&start>now+86400000||period==='week'&&start>now+7*86400000)continue;
       if(period==='dates'&&(from&&day(e)<from||to&&day(e)>to))continue;
       if(period==='dallas'&&!dallasDay(e))continue;
@@ -37,14 +56,18 @@
     const text=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     root.innerHTML=`<div class="mix-row">
       <div class="mix-chips" id="mixChips" role="group" aria-label="Choose sports"></div>
+      <div class="mix-row mix-window">
+      <label class="check" title="All legs must start on one local calendar date"><input type="checkbox" id="sameDay">Same day only</label>
       <select id="period" aria-label="Event dates">
         <option value="future">All upcoming dates</option>
+        <option value="today">Today · local time</option>
         <option value="24h">Next 24 hours</option>
         <option value="week">Next 7 days</option>
         <option value="dates">Choose dates</option>
         <option value="dallas" id="dallasDate">Jan 16 · Dallas time</option>
         <option value="import" id="asImported" hidden>All imported dates</option>
       </select>
+      </div>
     </div>
     <div class="mix-row mix-dates" id="mixDates" hidden><label>From<input type="date" id="fromDate"></label><label>Through<input type="date" id="toDate"></label><small>Inclusive · Local time</small></div>
     <div class="mix-row mix-helpers">
@@ -59,8 +82,9 @@
       </div>
     </div>
     <small id="mixNote" aria-live="polite"></small>`;
-    const clear=()=>{
+    const clear=(keepDay=false)=>{
       selected.clear();$('requireAll').checked=true;$('verifiedCard').checked=false;
+      if(!keepDay)$('sameDay').checked=false;
       $('period').value='future';$('fromDate').value='';$('toDate').value='';
     };
     const toggle=g=>{
@@ -73,7 +97,7 @@
       const button=ev.target.closest('button');
       if(!button)return;
       if(button.id==='dallasPreset'){
-        clear();selected.add('mma');selected.add('ncaab');$('verifiedCard').checked=true;
+        clear(true);selected.add('mma');selected.add('ncaab');$('verifiedCard').checked=true;
         onChange('dallas');
       }else if(button.id==='resetMix'){clear();onChange();}
       else if(button.id==='allMix'){selected.clear();$('verifiedCard').checked=false;onChange();}
@@ -93,7 +117,7 @@
       $('cardOnly').hidden=!selected.has('mma')||!available&&!$('verifiedCard').checked;
       $('mixRequire').hidden=chosen.length<2;
       $('mixDates').hidden=$('period').value!=='dates';
-      $('resetMix').hidden=!chosen.length&&$('period').value==='future';
+      $('resetMix').hidden=!chosen.length&&$('period').value==='future'&&!$('sameDay').checked;
       const period=$('period').value,from=$('fromDate').value,to=$('toDate').value;
       const card=selected.has('mma')&&$('verifiedCard').checked;
       // Match the board's accepted, unambiguous fight IDs and selected books.
@@ -119,10 +143,10 @@
         selected.has('mma')?'MMA lines may include other promotions.'+(available?' Use the Dallas filter to match listed UFC bouts.':''):
         chosen.length>1&&$('requireAll').checked?'Each ticket needs at least one pick from every selected sport at the same book.':
         'Choose one or more sports. Only posted moneylines are available.';
-      $('mixNote').textContent=help;
+      $('mixNote').textContent=$('sameDay').checked?'All legs on a ticket must start on the same date in your local time. Each ticket can use a different date.':help;
       return state;
     }
     return {read,clear};
   }
-  globalThis.MoonMix=Object.freeze({mount,select,commonBook});
+  globalThis.MoonMix=Object.freeze({mount,select,commonBook,sameDayBook});
 })();

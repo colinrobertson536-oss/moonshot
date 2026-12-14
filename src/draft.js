@@ -57,6 +57,7 @@ const error = msg => {by('.draft-error').textContent=msg;by('.draft-error').hidd
 const source = () => String(opts.getSource?.() || 'Current board');
 function again() {
   if(!root) return;
+  by('#draftSameDay').checked=!!opts.sameDay?.();
   const raw=opts.getEvents()||[];
   const schedule=MoonSchedule.cardAvailable();
   const hasLiveCard=!raw.length&&schedule&&opts.getFightBoard?.()?.autoDisplay;
@@ -194,7 +195,26 @@ function renderCards() {
       ${button('all','Show all events')}</div>`;
   for(const el of root.querySelectorAll('details[data-comparison][open]'))priceTable(el);
   by('[data-draft=more]').hidden=matches.length<=limit;
+  restrictDays();
   updateProfit();
+}
+function draftDays(){
+  return new Set(selected.filter(r=>r.event).map(r=>MoonSchedule.day(r.event)));
+}
+function restrictDays(){
+  const enabled=by('#draftSameDay').checked,dates=draftDays();
+  const first=selected.find(r=>r.event);
+  const note=by('.draft-date');
+  note.hidden=!enabled;
+  note.textContent=!first?'First pick sets the local date.':dates.size>1?'Remove picks until all start on the same local date.':
+    new Date(first.event.start).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' · Local time';
+  for(const btn of root.querySelectorAll('[data-draft=choose]')){
+    const e=items[+btn.dataset.pos].event;
+    const locked=enabled&&dates.size>0&&btn.getAttribute('aria-pressed')!=='true'&&(dates.size>1||!dates.has(MoonSchedule.day(e)));
+    btn.disabled=locked;
+    if(locked)btn.title='Same day only is on. Remove other dates or change the setting in Your ticket.';
+    else btn.removeAttribute('title');
+  }
 }
 function updateProfit(){
   for(const el of root.querySelectorAll('[data-profit]')){
@@ -209,6 +229,7 @@ function updateSelection() {
     btn.setAttribute('aria-pressed',String(picked));
     btn.querySelector('use').setAttribute('href',picked?'#i-check':'#i-plus');
   }
+  restrictDays();
   renderTicket();
 }
 function renderTicket() {
@@ -225,6 +246,8 @@ function renderTicket() {
       issue='Enter a stake between $0.01 and $1,000,000 with up to two decimals.';
     } else if(selected.some(r=>!r.event)) {
       issue='A game changed or left the board. Remove the unavailable pick before repricing.';
+    } else if(by('#draftSameDay').checked&&draftDays().size>1) {
+      issue='This ticket spans multiple dates. Remove a pick or turn off Same day only.';
     } else {
       try {
         const legs=selected.map(r=>({id:r.event.id,index:r.index}));
@@ -251,7 +274,7 @@ function renderTicket() {
     <div class="stats">${metric('Est. chance',pct(ticket.probability))}${metric('Break-even',pct(+stake/ticket.gross))}${metric('Avg. net',money(ticket.ev),ticket.ev>0?'positive':ticket.ev<0?'negative':'')}</div>`:
     `<p class="note alert draft-issue">${esc(issue)}</p>`;
   const picks=selected.map((r,i)=>`<div class="draft-pick">
-    <div><strong>${esc(r.name)}</strong>${r.event?sideTag(r.event,r.index):''}<small class="${r.event?'':'alert'}">${esc(r.league)} · ${r.event?esc(r.title):'Unavailable'}</small></div>
+    <div><strong>${esc(r.name)}</strong>${r.event?sideTag(r.event,r.index):''}<small class="${r.event?'':'alert'}">${esc(r.league)} · ${r.event?esc(r.title)+' · '+date.format(new Date(r.event.start)):'Unavailable'}</small></div>
     <b>${ticket?price(r.event.odds[ticket.book][r.index]):'—'}</b>
     ${button('remove','','x','iconbtn',`data-n="${i}" aria-label="Remove ${esc(r.name)}"`)}</div>`).join('');
   const actions=ticket?`<div class="inline">
@@ -376,10 +399,16 @@ function mount(element,options) {
       <div class="section"><div class="between"><h2>Your ticket <small class="draft-size"></small></h2>
       ${button('clear','Clear','','iconbtn')}</div>
       <label class="draft-stake">Stake<span class="control"><span>$</span>
-      <input id="draft-stake" type="number" required min=".01" max="1000000" step=".01"></span></label></div>
+      <input id="draft-stake" type="number" required min=".01" max="1000000" step=".01"></span></label>
+      <label class="check draft-day"><input type="checkbox" id="draftSameDay">Same day only</label>
+      <small class="draft-date" aria-live="polite" hidden></small></div>
       <div class="draft-overview" aria-live="polite"></div><div class="draft-content section"></div>
     </aside>${button('top','Back to games','','secondary draft-back')} </div></div>`;
   root.addEventListener('click',action);
+  by('#draftSameDay').addEventListener('change',ev=>{
+    opts.setSameDay?.(ev.target.checked);
+    restrictDays();renderTicket();
+  });
   by('#draft-stake').addEventListener('input',ev=>{stake=ev.target.value;renderTicket();updateProfit();});
   by('.draft-search input').addEventListener('input',ev=>{query=ev.target.value;limit=36;renderCards();});
   by('.draft-filters').addEventListener('change',ev=>{categoryName=ev.target.value;limit=36;again();});

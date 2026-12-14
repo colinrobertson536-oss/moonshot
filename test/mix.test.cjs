@@ -50,3 +50,20 @@ test('book coverage considers the selected books only', () => {
   assert.equal(commonBook(rows,requiredGroups,['A','B','C']),true);
   assert.equal(commonBook(rows,[],['A','B']),true);
 });
+
+test('Today includes remaining local starts and excludes tomorrow even within 24 hours',()=>{
+  const noon = new Date(2027,0,16,12).getTime();
+  const rows = [noon, new Date(2027,0,16,23,59).getTime(), new Date(2027,0,17).getTime()]
+    .map((start,id)=>({...game,id,start}));
+  assert.deepEqual(ids(select(rows,{period:'today'},noon)),[1]);
+  assert.deepEqual(ids(select(rows,{period:'24h'},noon)),[1,2]);
+});
+test('a same-day option needs different events, all required sports, and one book',()=>{
+  const a={...game,id:1,group:'ncaab',odds:{A:[],B:[]}};
+  const b={...game,id:2,group:'mma',odds:{B:[]}};
+  const covers=(rows,books)=>MoonMix.sameDayBook(rows,['ncaab','mma'],books);
+  assert.equal(covers([a,b],['B']),true);
+  assert.equal(covers([a,b],['A']),false);
+  assert.equal(covers([a,{...b,start:'2027-01-19T01:00Z'}],['A','B']),false);
+  assert.equal(covers([a,{...b,id:a.id}],['B']),false);
+});

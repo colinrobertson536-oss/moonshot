@@ -4,13 +4,23 @@
   'use strict';
   const MAX_GROSS = 20000;
 
+  // Keep calendar boundaries local to the device, including across DST changes.
+  function calendarDay(start) {
+    if (typeof start !== 'string' && typeof start !== 'number') return null;
+    const date = new Date(start);
+    if (!Number.isFinite(date.getTime())) return null;
+    return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  }
+
   // A multi-way market must contain an actionable quote for every outcome.
   // Use all complete markets for consensus, even when comparing fewer books.
-  function markets(events, allowed, minChance, minLegs, bits, all) {
+  function markets(events, allowed, minChance, minLegs, bits, all, sameDay) {
     const seen = new Set(), coverage = new Map(), rows = [];
     for (const event of events) {
       if (!event || seen.has(event.id) || (!Number.isFinite(event.id) &&
         (typeof event.id !== 'string' || !event.id.trim()))) continue;
+      const day = sameDay ? calendarDay(event.start) : 0;
+      if (day === null) continue;
       const names = event.outcomes;
       if (!Array.isArray(names) || ![2, 3].includes(names.length) ||
         names.some(n => typeof n !== 'string' || !n.trim()) || new Set(names).size !== names.length) continue;
@@ -36,7 +46,7 @@
         entry.mask |= bit;
         entry.count++;
       }
-      rows.push({ bit, offers, outcomes });
+      rows.push({ day, bit, offers, outcomes });
     }
     // Every viable book must cover every group. Keep over-cap prices in the
     // vectors too, since an expensive quote can disqualify a complete ticket.
@@ -44,13 +54,18 @@
       const { count, mask } = coverage.get(name);
       return count >= minLegs && mask === all;
     });
-    const viable = rows.filter(row => names.some(name => row.offers.has(name)));
-    for (const row of viable) {
+    // Split only after global deduplication. All buckets share the same
+    // book indexes, so their candidates can use the same ranking heaps.
+    const buckets = new Map();
+    for (const row of rows) {
+      if (!names.some(name => row.offers.has(name))) continue;
       for (const leg of row.outcomes) {
         leg.prices = names.map(name => row.offers.get(name)?.[leg.index] ?? 0);
       }
+      if (!buckets.has(row.day)) buckets.set(row.day, []);
+      buckets.get(row.day).push(row);
     }
-    return { rows: viable, names };
+    return { buckets, names };
   }
 
   function compare(a, b, metric) {
@@ -229,7 +244,7 @@
   }
 
   function search(events, {
-    stake, minChance = 0, minLegs = 2, maxLegs = 8, books, limit = 10, requiredGroups = [], nearGoal = null
+    stake, minChance = 0, minLegs = 2, maxLegs = 8, books, limit = 10, requiredGroups = [], nearGoal = null, sameDay = false
   } = {}) {
     if (!Array.isArray(events) || (books != null && !Array.isArray(books))) throw new TypeError('Expected a list of events and an optional list of books.');
     if (!Number.isFinite(stake) || stake <= 0) throw new RangeError('Use a positive stake.');
@@ -245,13 +260,11 @@
     const allowed = books == null ? null : new Set(books);
     const bits = new Map(requiredGroups.map((name, i) => [name, 1 << i]));
     const all = (1 << bits.size) - 1;
-    const { rows, names } = markets(events, allowed, minChance, minLegs, bits, all);
+    const { buckets, names } = markets(events, allowed, minChance, minLegs, bits, all, sameDay);
     const stats = { approximate: false, evaluated: 0, truncated: false };
     const heaps = { gross: [], probability: [], expected: [], near: [] };
     const metrics = ['gross', 'probability', 'expected'];
     if (nearGoal != null) metrics.push('near');
-    const cap = Math.min(maxLegs, rows.length);
-    const config = { cap, minLegs, floor: minChance, bits, all, nearGoal, metrics };
     const base = { gross: stake, probability: 1, quotes: names.map(() => stake), seen: null };
     let qualified = 0;
     function consider(next) {
@@ -262,7 +275,10 @@
       if (qualified > limit) stats.truncated = true;
       for (const metric of metrics) retain(heaps[metric], next, metric, limit);
     }
-    if (names.length && stake < MAX_GROSS && bits.size <= cap && cap >= minLegs) {
+    for (const rows of buckets.values()) {
+      const cap = Math.min(maxLegs, rows.length);
+      if (stake >= MAX_GROSS || bits.size > cap || cap < minLegs) continue;
+      const config = { cap, minLegs, floor: minChance, bits, all, nearGoal, metrics };
       const budget = Math.max(60000, Math.floor(1800000 / names.length));
       if (cap === 1 || enumerate(rows, base, config, budget)) {
         enumerate(rows, base, config, Infinity, consider);
