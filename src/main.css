@@ -104,6 +104,21 @@ input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appear
 .quote b{font-size:15px;letter-spacing:-.03em;font-weight:620}
 .wrap{flex-wrap:wrap}
 .stack{display:grid;gap:14px}
+#opening{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 16px;margin-top:18px;border:1px solid #395241;background:#16221e;border-radius:12px;font-size:13px;line-height:1.55}
+#opening>span{flex:1 1 230px}
+#opening .icon{color:var(--mint);vertical-align:middle;margin-right:8px}
+#startupOptions{display:grid;gap:6px;padding:12px 14px;border:1px solid #334639;background:#18221d;border-radius:10px}
+#startupOptions small,#savedSummary{overflow-wrap:anywhere}
+#startupOptions small{padding-left:25px}
+#savedSummary{display:block;margin:0 0 10px}
+#picker:empty{display:none}
+#contents:has(#picker) .stack{gap:11px}
+#contents:has(#picker) .stack .between:first-child{margin-bottom:0}
+#contents:has(#picker) .stack h3{margin:0}
+#picker .inline{margin-top:10px}
+#getPrices{position:sticky;bottom:0;z-index:1;background:var(--panel);border-top:1px solid var(--line);padding:10px 0}
+#leagues .inactive{color:var(--dim)}
+#prefWarning{display:block;color:var(--warn)}
 .section .hint{margin-top:10px}
 .note{margin:12px 0;font-size:13px;color:#c1c7ce;line-height:1.6;overflow-wrap:anywhere}
 .alert{color:#f3c482}

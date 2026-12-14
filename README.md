@@ -1,6 +1,6 @@
 # Moonshot
 
-Compare multi-sport parlays, examine the same ticket across books and keep a paper record on your own device. The board starts empty. Load provider odds, join a private room or import your own data. It never places bets.
+Compare multi-sport parlays, examine the same ticket across books and keep a paper record on your own device. Load provider odds, join a private room or import your own data. It never places bets.
 
 ## [Download the latest release](https://github.com/colinrobertson536-oss/moonshot/releases/latest)
 
@@ -12,6 +12,14 @@ Compare multi-sport parlays, examine the same ticket across books and keep a pap
 | Standalone browser version | [Moonshot.html](https://github.com/colinrobertson536-oss/moonshot/releases/latest/download/Moonshot.html) |
 
 On Windows, extract the full folder and launch **Moonshot.exe**. On Mac, check **About This Mac** for your chip, unzip the matching archive and move **Moonshot** into Applications. The Windows build is unsigned. Mac builds from Actions use local ad-hoc signatures without Apple notarization. The OS may warn or prevent launch. You can open the standalone HTML file instead. Checksums are in the release.
+
+## Save leagues and load odds on startup
+
+On Windows or Mac, open **Odds source**, enter your key, leave **Remember key securely on this computer** enabled and choose **Load leagues**. Select your leagues and region once per device. Choose **Get odds** to update the current board. Earlier releases did not store the league list.
+
+League and region changes are saved as you make them. **Select favorites** selects college basketball, UFC / MMA, NFL and college football. On each launch, **Load fresh odds when Moonshot opens** checks the provider's active leagues and requests current pregame prices once for each active selection. Inactive leagues stay saved. The four favorites use up to four credits per launch with United States selected. Additional US books can double this. Switch off automatic loading in **Odds source** for manual requests.
+
+Without a saved key or any selected leagues, startup makes no requests. If loading fails, the app keeps your choices and offers **Try again**. Stopping a load cancels queued requests. Requests already sent may still use credits. Only league IDs, region and the startup switch go into local preferences. Live prices and room invites are never restored from these settings. The standalone HTML remembers league choices where browser storage is available and requires a key each session.
 
 ## Invite your group
 

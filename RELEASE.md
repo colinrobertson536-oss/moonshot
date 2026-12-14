@@ -1,4 +1,6 @@
-**Moonshot 1.3.1** adds a green dotted background that fades from the top right to the bottom left across all five tabs. The pattern stays still as you scroll. Ticket panels and odds remain on solid backgrounds.
+**Moonshot 1.3.2** remembers your leagues and sportsbook region on this device. In **Odds source**, keep **Remember key securely on this computer** checked, choose **Load leagues**, select leagues once and click **Get odds**. Users upgrading from an earlier version will need to choose once.
+
+Windows and Mac now load fresh prices once on startup with a saved key. **Select favorites** uses up to four credits per launch with US books. Inactive leagues stay saved and are skipped until they return. Turn off **Load fresh odds when Moonshot opens** to use manual loads. If a request fails, **Try again** retries it. The HTML version retains selections where browser storage is available and keeps your key in memory only.
 
 Load odds or join your room, then open **Optimizer**. Choose sports and keep **Include every selected sport** checked for a pick from each at a single book. The maximum suggested return is $20,000 including the stake.
 

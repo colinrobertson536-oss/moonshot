@@ -17,6 +17,7 @@ const modes={payout:'Highest payout',chance:'Best chance',value:'Best value',nea
 const pages={board:['Builder','ticket'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],slip:['Slip reader','scan-line'],tracker:['Tracker','notebook-text']};
 const priority={basketball_ncaab:'College basketball',mma_mixed_martial_arts:'UFC / MMA',americanfootball_nfl:'NFL',americanfootball_ncaaf:'College football',basketball_wncaab:'College basketball (W)'};
 const priorityIndex=k=>Object.hasOwn(priority,k)?Object.keys(priority).indexOf(k):99;
+const favoriteKeys=['basketball_ncaab','mma_mixed_martial_arts','americanfootball_nfl','americanfootball_ncaaf'];
 let hosted=null,managed=null,roomBusy=false,remember=true,restoring=true,replayNumber=0,startTimer;
 const currentGames=()=>events.filter(e=>kind!=='Live'||Date.parse(e.start)>Date.now());
 const description=()=>kind==='None'?'No odds loaded':sourceName()+' · '+(kind==='Import'?'Saved snapshot':'As of '+updated);
@@ -32,6 +33,9 @@ try {
 } catch {}
 let page='board',mode='payout',selected=0,events=[],kind='None',updated='',warnings=[];
 let books=[],slate={events:[],requiredGroups:[]},lines,settings,decimal=false,lookup,worker,pending=0;
+// Preferences are for the next load. Only a successful odds fetch can change
+// the leagues and region attached to the current board or a hosted room.
+let prefs=MoonPreferences.read(),opening=null,stored=true,catalogReady=false,mayAutoLoad=false;
 let sessionKey='',catalog=[],chosen=[],region='us',toastTimer,snapshotAt=0;
 let searchTimer,visibleCount=20,autoTimer,autoLeft=0,refreshing=false,roomMessage='',received=false;
 const active=()=>slate.events;
@@ -77,6 +81,7 @@ function nav(to){
   summary();window.scrollTo(0,0);
 }
 function load(data,source,alerts=[]){
+  stopOpening();
   events=data;kind=source;warnings=alerts;snapshotAt=Date.now();updated=moment(snapshotAt);
   lookup=new Map(events.map(e=>[e.id,e]));books=allBooks();
   MoonDraft.clear();
@@ -315,45 +320,152 @@ async function replay(raw,source){
     box.innerHTML=`<h3>${source} · ${modes[method]}</h3><div class="stats">${metric('Tickets',r.played)}${metric('Wins',r.wins)}${metric('Net',money(r.net),sign(r.net))}</div><p>${r.count} slates · ${r.skipped} skipped · ${money(r.staked)} total stake${r.approximate?' · Approximate ranking':''}</p>`;
   }catch(e){if(seq===replayNumber&&box===$('replay')){box.textContent='';report(e);}}
 }
+const leagueName=id=>priority[id]||catalog.find(row=>row.key===id)?.league||id.replaceAll('_',' ');
+const leagueList=ids=>ids.map(leagueName).join(', ');
+const credits=(n,code)=>n*code.split(',').length;
+const creditText=n=>n+' API credit'+(n===1?'':'s');
+function stopOpening(){
+  mayAutoLoad=false;
+  opening?.abort();
+  opening=null;
+  $('opening').hidden=true;
+  if($('picker'))busyButtons(false);
+}
+function busyButtons(busy){
+  for(const button of $('contents').querySelectorAll('[data-action=catalog],[data-action=live]'))button.disabled=busy;
+}
+function startupOptions(){
+  if($('prefWarning'))$('prefWarning').hidden=stored;
+  const count=prefs.leagues.length;
+  if($('savedSummary'))$('savedSummary').textContent=count?(stored?'Saved on this device · ':'Selected · ')+leagueList(prefs.leagues):'Your selections will be saved on this device. Favorites include college basketball, UFC / MMA, NFL and college football.';
+  if(!$('autoLoad'))return;
+  const enabled=$('rememberKey').checked;
+  $('autoLoad').disabled=!enabled;
+  $('launchCost').textContent=!enabled?'Needs a key saved on this computer.':!prefs.autoLoad?'Manual loads only. Your league choices stay saved.':
+    count?'Up to '+creditText(credits(count,prefs.region))+' per launch. Inactive leagues are skipped.':'Loads your selected leagues once per launch using your API credits.';
+}
+function setCatalog(rows){
+  const {missing}=MoonPreferences.partition(prefs.leagues,rows);
+  catalog=rows.slice().sort((a,b)=>priorityIndex(a.key)-priorityIndex(b.key));
+  for(const key of missing)catalog.push({key,league:leagueName(key),inactive:true});
+  catalogReady=true;
+}
+function changePreferences(el){
+  const leagues=$('leagues')?checks('league').map(i=>catalog[i].key):prefs.leagues;
+  if(leagues.length>20){
+    if(el?.name==='league')el.checked=false;
+    $('error').textContent='Save up to 20 leagues. Deselect one before adding another.';
+    return;
+  }
+  saveChoices(leagues);
+}
+function saveChoices(leagues){
+  stopOpening();
+  $('error').textContent='';
+  prefs={leagues,region:$('region').value,autoLoad:$('autoLoad')?.checked??prefs.autoLoad};
+  stored=MoonPreferences.write(undefined,prefs);
+  startupOptions();cost();
+}
+function preset(keys){
+  saveChoices(keys);
+  setCatalog(catalog.filter(l=>!l.inactive));
+  leaguePicker();
+}
+async function rememberChanged(field){
+  startupOptions();
+  if(field.checked)return;
+  // Opting out must take effect even if the dialog closes before the next fetch.
+  stopOpening();restoring=false;remember=false;
+  field.disabled=true;
+  try{
+    await window.moonKey.clear();
+    notify('Saved key removed. The current session can still use it.');
+  }catch{
+    remember=true;field.checked=true;
+    throw new Error('Could not remove the saved key. Turn off automatic loading or use Clear key.');
+  }finally{
+    field.disabled=false;
+    if(field.isConnected)startupOptions();
+  }
+}
+function openingMessage(message,retry=false){
+  $('opening').hidden=false;
+  html('opening','<span>'+icon('radio')+esc(message)+'</span>'+(retry?'<div class="inline">'+btn('loadSaved','Try again','rotate-ccw')+btn('data','Odds source')+'</div>':btn('stopOpening','Stop')));
+}
+async function loadSaved(){
+  if(opening||!sessionKey||!prefs.leagues.length||kind!=='None'||hosted||received||roomBusy||rooms.status())return;
+  const controller=opening=new AbortController(),current=prefs;
+  const {signal}=controller;
+  const stillCurrent=()=>opening===controller&&prefs===current&&kind==='None'&&!hosted&&!received&&!rooms.status()&&!roomBusy;
+  openingMessage('Checking your saved leagues…');
+  busyButtons(true);
+  try{
+    const prices=await MoonStartup.load(sessionKey,current,{signal,onCatalog(rows,active){
+      setCatalog(rows);
+      if($('picker')&&$('modal').open)leaguePicker();
+      openingMessage('Loading fresh odds for '+leagueList(active)+'…');
+    }});
+    if(!prices||!stillCurrent())return;
+    chosen=prices.active;region=current.region;
+    const notices=prices.warnings.slice();
+    if(prices.missing.length)notices.push('Currently inactive · '+leagueList(prices.missing)+'. Still saved for future launches.');
+    sync(prices.events,'Live',Date.now(),notices,true);
+    if(prices.remaining!==null)notify(`Live odds loaded · ${prices.remaining} API credits remaining`);
+  }catch(err){
+    if(stillCurrent())openingMessage('Could not load saved odds. '+err.message,true);
+  }finally{
+    if(opening===controller){opening=null;busyButtons(false);}
+  }
+}
 function data(){
   if(rooms.status()||hosted)return room();
-  const areas={us:'United States', 'us,us2':'US + additional US books',uk:'United Kingdom',au:'Australia',eu:'Europe',ca:'Canada',de:'Germany',fr:'France',se:'Sweden',fi:'Finland'};
+  const areas=MoonPreferences.areas;
   show('Odds source',`<div class="stack"><div class="between wrap"><span>Have a group code?</span>${btn('room','Join room','orbit')}</div><h3>Upcoming moneylines</h3>
-    <div class="muted">Use your key from <strong>the-odds-api.com</strong>. Refresh manually to control API usage. Only creating a hosted room sends your key to the room service.</div>
+    <div class="muted">Use your key from <strong>the-odds-api.com</strong>. Only creating a hosted room sends your key to the room service.</div>
     <label>API key<input id="api" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
-    ${window.moonKey?`<label class="check"><input id="rememberKey" type="checkbox" ${remember?'checked':''}>Remember key securely on this computer</label><small>Saved after a successful connection. Clear key removes the saved copy from this computer.</small>`:'<small>The browser version keeps the key in memory only. Install the desktop app to save it securely.</small>'}
-    <label>Sportsbook region<select id="region">${Object.entries(areas).map(([code,name])=>`<option value="${code}" ${region===code?'selected':''}>${name}</option>`).join('')}</select></label>
+    ${window.moonKey?`<label class="check"><input id="rememberKey" type="checkbox" ${remember?'checked':''}>Remember key securely on this computer</label>
+    <div id="startupOptions"><label class="check"><input id="autoLoad" type="checkbox" ${prefs.autoLoad?'checked':''}>Load fresh odds when Moonshot opens</label><small id="launchCost"></small></div>`:'<small>Your leagues and region stay on this device. The browser keeps the key in memory only. Use the desktop app for automatic loading.</small>'}
+    <label>Sportsbook region<select id="region">${Object.entries(areas).map(([code,name])=>`<option value="${code}" ${prefs.region===code?'selected':''}>${name}</option>`).join('')}</select></label>
     <div class="row">${btn('catalog','Load leagues','radio','secondary flex')}${btn('clear','Clear key','','iconbtn')}</div>
-    <div id="picker"></div></div>
+    <small id="prefWarning" role="alert" hidden>Could not save your choices. Check local storage before restarting.</small>
+    <div id="picker"><small id="savedSummary"></small></div></div>
     <hr><h3>Saved odds</h3><p>Import an odds response or historical snapshot from The Odds API in JSON format. Imported lines can include past events.</p>
     <input type="file" id="import" accept=".json" hidden><div class="inline">${btn('import','Import JSON','upload')}</div>`);
   $('api').value=sessionKey;
-  if(catalog.length)leaguePicker();
+  if(catalogReady)leaguePicker();
+  startupOptions();busyButtons(!!opening);
 }
 function leaguePicker(){
   html('picker',`<div class="between wrap"><h3>Your leagues</h3>${btn('favorites','Select favorites','trophy')}</div>
-  <small>College basketball, UFC / MMA, NFL and college football when in season. Verify the promotion for each MMA fight.</small>
+  <small id="savedSummary"></small>
   <label>Choose up to 20 leagues<input type="search" placeholder="Search sports and leagues" id="query"></label>
   <div class="inline">${btn('cardLeagues','Select UFC / MMA + college basketball','ticket')}</div>
-  <div class="options" id="leagues">${catalog.map((l,i)=>`<label class="check ${priorityIndex(l.key)<99?'priority':''}"><input type="checkbox" name="league" value="${i}" ${chosen.includes(l.key)?'checked':''}>${esc(priorityIndex(l.key)<99?priority[l.key]:l.sport)} · ${esc(l.league)}</label>`).join('')}</div>
-  <div class="between wrap"><small id="cost"></small>${btn('live','Get odds','radio','primary')}</div>`);
-  cost();
+  <div class="options" id="leagues">${catalog.map((l,i)=>`<label class="check ${l.inactive?'inactive':priorityIndex(l.key)<99?'priority':''}"><input type="checkbox" name="league" value="${i}" ${prefs.leagues.includes(l.key)?'checked':''}>${l.inactive?esc(l.league)+' · Inactive':esc(priorityIndex(l.key)<99?priority[l.key]:l.sport)+' · '+esc(l.league)}</label>`).join('')}</div>
+  <div class="between wrap" id="getPrices"><small id="cost"></small>${btn('live','Get odds','radio','primary')}</div>`);
+  startupOptions();cost();busyButtons(!!opening);
 }
 function cost(){
-  const count=checks('league').length;
-  $('cost').textContent=`${count} selected · Up to ${count*$('region').value.split(',').length} API credits`;
+  if(!$('cost'))return;
+  const picked=checks('league').map(i=>catalog[i]);
+  const n=picked.filter(l=>!l.inactive).length;
+  $('cost').textContent=n+' active'+(picked.length>n?' · '+(picked.length-n)+' inactive':'')+' · Up to '+creditText(credits(n,$('region').value));
 }
 async function request(kind){
+  if(opening)return;
+  restoring=false;
+  stopOpening();
   const field=$('api');const key=field.value.trim();
   const box=$('picker');
-  const selectedKeys=checks('league').map(i=>catalog[i].key);
+  const selectedKeys=checks('league').map(i=>catalog[i]).filter(l=>!l.inactive).map(l=>l.key);
+  if(kind==='live'&&!selectedKeys.length)throw new Error('Select at least one active league. Inactive leagues stay saved.');
+  const requestedRegion=$('region').value;
   $('error').textContent='';
   const controls=[...$('contents').querySelectorAll('input,select,button:not([data-action=close])')];
   controls.forEach(c=>c.disabled=true);
   const activeButton=$('contents').querySelector('[data-action="'+kind+'"]');
   const before=activeButton.innerHTML;activeButton.textContent='Loading…';
   try{
-    const result=kind==='catalog'?await MoonOdds.catalog(key):await MoonOdds.live(key,selectedKeys,$('region').value.split(','));
+    const result=kind==='catalog'?await MoonOdds.catalog(key):await MoonOdds.live(key,selectedKeys,requestedRegion.split(','));
     if(!$('modal').open||box!==$('picker'))return;
     if(kind==='live'&&!result.events.length)throw new Error(result.warnings.join(' ')||'No upcoming events found.');
     if(window.moonKey){
@@ -365,20 +477,22 @@ async function request(kind){
       }catch{throw new Error('Secure storage is unavailable. Check your system keychain or clear the saved key and try again.');}
     }
     if(!$('modal').open||box!==$('picker'))return;
-    if(key!==sessionKey||region!==$('region').value)chosen=[];
-    sessionKey=key; region=$('region').value;
+    if(key!==sessionKey)chosen=[];
+    sessionKey=key;
     if(kind==='catalog'){
-      catalog=result.sort((a,b)=>priorityIndex(a.key)-priorityIndex(b.key));
+      setCatalog(result);
       if(!catalog.length)throw new Error('No active leagues are available.');
       leaguePicker();
     }else{
-      chosen=selectedKeys;
+      chosen=selectedKeys;region=requestedRegion;
       load(result.events,'Live',result.warnings);
-      if(result.remaining!==null)notify(`${result.remaining} API credits remaining`);
+      if(!stored)notify('Odds loaded, but settings could not be saved on this device.');
+      else if(result.remaining!==null)notify(`${result.remaining} API credits remaining`);
     }
   }finally{
     field.value='';field.value=sessionKey;
     activeButton.innerHTML=before;controls.forEach(c=>c.disabled=false);
+    if(box===$('picker'))startupOptions();
   }
 }
 function help(){
@@ -419,6 +533,7 @@ const rooms=MoonRooms.create({
   }
 });
 function sync(next,source,when,notices,reset=false){
+  stopOpening();
   const keepAllBooks=reset||books.length===allBooks().length;
   events=next; kind=source;snapshotAt=when;updated=moment(when);warnings=notices;
   lookup=new Map(events.map(e=>[e.id,e]));
@@ -548,6 +663,7 @@ function roomStatus(){
   if($('roomDialog')&&$('modal').open)room();
 }
 function room(){
+  stopOpening();
   if(hosted){
     const owner=managed?.code===hosted.code;
     show('Hosted group room',`<div class="stack"><p>${esc(cloudDetails(hosted))}. Your group can refresh the shared board even when the host is offline. Prices refresh on request.</p>
@@ -625,27 +741,13 @@ const actions={
   page:nav,filters,apply,help,close,data,copy:()=>copy(),save:()=>save(),history,
   editTicket(){openDraft(selectedTicket().legs,settings.stake);},
   cardLeagues(){
-    const keys=['mma_mixed_martial_arts','basketball_ncaab','basketball_wncaab'];
-    $('query').value='';
-    const found=new Set();
-    for(const row of $('leagues').children){
-      row.hidden=false;
-      const field=row.querySelector('input'),league=catalog[+field.value].key;
-      field.checked=keys.includes(league);
-      if(field.checked)found.add(league);
-    }
-    cost();
-    $('error').textContent=found.has(keys[0])&&(found.has(keys[1])||found.has(keys[2]))?'':'One or both leagues are currently unavailable from the provider.';
+    const keys=['mma_mixed_martial_arts','basketball_ncaab'];
+    if(catalog.some(l=>l.key==='basketball_wncaab'))keys.push('basketball_wncaab');
+    preset(keys);
   },
-  favorites(){
-    $('query').value='';
-    for(const row of $('leagues').children){
-      row.hidden=false;
-      const field=row.querySelector('input');
-      field.checked=priorityIndex(catalog[+field.value].key)<99;
-    }
-    cost();
-  },
+  favorites(){preset(favoriteKeys);},
+  loadSaved:()=>loadSaved(),
+  stopOpening,
   refreshBoard,
   clearMix(){mix.clear();return run();},
   nearSwitch(){mode=mode==='near'?'payout':'near';return run();},
@@ -673,8 +775,9 @@ const actions={
   export(){download(records,'Moonshot-tracker.json');},
   import(){$('import').click();},
   async clear(){
+    stopOpening();restoring=false;
     if(window.moonKey)await window.moonKey.clear();
-    remember=false;restoring=false;sessionKey='';catalog=[];chosen=[];data();notify('Local key cleared');
+    remember=false;sessionKey='';catalog=[];catalogReady=false;chosen=[];data();notify('Local key cleared. League choices kept.');
   },
   catalog:()=>request('catalog'),live:()=>request('live')
 };
@@ -690,10 +793,12 @@ document.addEventListener('change',async ({target:el})=>{
     if('result' in el.dataset){
       write(records.map((r,i)=>i===Number(el.dataset.result)?{...r,status:el.value}:r));tracker();
     }
-    if((el.name==='league'||el.id==='region')&&$('cost'))cost();
+    if(el.name==='league'||el.id==='region'||el.id==='autoLoad')changePreferences(el);
+    if(el.id==='rememberKey')await rememberChanged(el);
     if(el.id==='objective'){replayNumber++;$('replay').textContent='';}
     if(!['historical','import'].includes(el.id))return;
     const file=el.files[0];if(!file)return;
+    if(el.id==='import')stopOpening();
     el.value='';$('error').textContent='';
     if(file.size>12582912)throw new Error('Choose a JSON file under 12 MB.');
     const text=await file.text();
@@ -706,6 +811,7 @@ document.addEventListener('change',async ({target:el})=>{
   }catch(e){report(e instanceof SyntaxError?new Error('Invalid JSON. Check the file format.'):e);}
 });
 document.addEventListener('input',({target:el})=>{
+  if(el.id==='api'){restoring=false;stopOpening();}
   if(el.id==='query')for(const row of $('leagues').children)row.hidden=!row.textContent.toLowerCase().includes(el.value.toLowerCase());
   if(el.closest('#params')&&!el.closest('#mix')){
     if(el.id==='hitFloor')$('longShot').checked=false;
@@ -720,7 +826,7 @@ $('modal').addEventListener('close',()=>{if(!$('modal').open)html('contents','')
 $('params').addEventListener('submit',ev=>{ev.preventDefault();run();});
 html('help',icon('circle-help'));
 roomStatus();
-window.addEventListener('pagehide',()=>rooms.end());
+window.addEventListener('pagehide',()=>{restoring=false;stopOpening();rooms.end();});
 html('optimize',icon('search')+' Find tickets');
 html('floorPresets',[1,5,10,25,50,75].map(n=>btn('floor',n+'%','','secondary',n)).join(''));
 html('legs',Array.from({length:11},(_,i)=>`<option value="${i+2}" ${i===6?'selected':''}>${i+2} legs</option>`).join(''));
@@ -734,13 +840,15 @@ MoonDraft.mount($('board'),panelOptions);
 MoonPicks.mount($('picks'),panelOptions);
 load([],'None');
 if(window.moonKey){
+  mayAutoLoad=true;
   window.moonKey.load().then(key=>{
     if(!restoring||!key||sessionKey)return;
     remember=true;
     if($('api')?.value)return;
     sessionKey=key;
     if($('api')){$('api').value=key;$('rememberKey').checked=true;}
-    notify('Saved key ready. Choose leagues in Odds source.');
+    if(prefs.leagues.length&&prefs.autoLoad&&mayAutoLoad)return loadSaved();
+    if(!prefs.leagues.length)notify('Saved key ready. Choose leagues once in Odds source.');
   }).catch(()=>notify('Could not unlock the saved key. Check secure storage.')).finally(()=>restoring=false);
 }
 })();

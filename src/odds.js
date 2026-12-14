@@ -136,7 +136,7 @@
       .sort((a, b) => a.sport.localeCompare(b.sport) || a.league.localeCompare(b.league));
   }
 
-  async function live(key, leagueKeys, regions = ['us']) {
+  async function live(key, leagueKeys, regions = ['us'], {signal} = {}) {
     const leagues = [...new Set(list(leagueKeys))];
     const areas = [...new Set(list(regions))];
     if (!leagues.length || leagues.length > 20 || !leagues.every(k => typeof k === 'string' && keyPattern.test(k))) {
@@ -150,7 +150,7 @@
     let remaining = null;
     let cursor = 0;
     async function worker() {
-      while (cursor < leagues.length) {
+      while (cursor < leagues.length && !signal?.aborted) {
         const index = cursor++;
         const league = leagues[index];
         try {
@@ -163,6 +163,7 @@
       }
     }
     await Promise.all(Array.from({ length: Math.min(3, leagues.length) }, worker));
+    if (signal?.aborted) throw new Error('Odds request cancelled.');
     if (!batches.length) throw new Error(warnings[0]);
     const rows = batches.flat();
     const events = parse(rows, { oddsFormat: 'decimal', upcomingOnly: true });
