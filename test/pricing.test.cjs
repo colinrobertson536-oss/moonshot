@@ -2,8 +2,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 require('../src/pricing.js');
 require('../src/engine.js');
-require('../src/odds.js');
 const { quote, suggestions, hedge, scenarios } = MoonPricing;
+
+test('tiny probabilities are readable as frequencies and retain the percent conversion',()=>{
+  assert.equal(MoonPricing.percent(2.06e-6/100),'≈ 1 in 48.5M');
+  assert.equal(MoonPricing.percent(0.0001),'0.01%');
+  assert.equal(MoonPricing.percent(.75),'75%');
+  assert.equal(MoonPricing.percent(0),'0%');
+  assert.equal(MoonPricing.percent(1),'100%');
+});
 
 test('market favorite uses normalized prices, including picks with plus odds and tied markets',()=>{
   const event=row('e',{A:[2.5,3.1,3.3],B:[2.3,3.3,3.4]},1,['A','B','Draw']);
@@ -73,7 +80,7 @@ test('high probability filter requires positive modeled EV and two supporting re
   assert.equal(noEdge.qualified, null);
 });
 
-test('suggestions use upcoming 24 hours only, with one common book for the 10x example', () => {
+test('suggestions use upcoming 24 hours only, with one common book for the 10x return', () => {
   const events = [
     row('late', { A: [50, 1.1] }, 86400001),
     row('past', { A: [50, 1.1] }, -1),
@@ -87,7 +94,7 @@ test('suggestions use upcoming 24 hours only, with one common book for the 10x e
   assert.deepEqual(result.tenfold, quote(events, result.tenfold.legs, 30, ['A']));
   assert.equal(suggestions(events.slice(0, 3), ['A'], 30, now).best, null);
   assert.equal(suggestions(events, ['B'], 30, now).tenfold, null);
-  const sim = suggestions(MoonOdds.demo(), null, 30);
+  const sim = suggestions(events, null, 30, now);
   assert.equal(sim.qualified, null);
   assert.ok(sim.tenfold.gross >= 270 && sim.tenfold.gross <= 330);
 });

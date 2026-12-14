@@ -42,7 +42,7 @@
   // primitives and freshly built arrays/objects, never a provider response,
   // arbitrary object properties, original event IDs or private app settings.
   function snapshot(events, kind, updatedAt) {
-    if (kind !== 'Live' && kind !== 'Demo') invalid();
+    if (kind !== 'Live') invalid();
     const age = Date.now() - updatedAt;
     if (!Number.isSafeInteger(updatedAt) || age > 30 * 60000 || age < -5 * 60000) {
       throw new Error('Room odds are stale or the clocks disagree. Refresh the host snapshot.');

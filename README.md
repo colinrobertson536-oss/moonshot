@@ -1,6 +1,6 @@
 # Moonshot
 
-Compare multi-sport parlays, examine the same ticket across books and keep a paper record on your own device. Moonshot starts with fictional fights and games. It never places bets.
+Compare multi-sport parlays, examine the same ticket across books and keep a paper record on your own device. The board starts empty. Load provider odds, join a private room or import your own data. It never places bets.
 
 ## [Download the latest release](https://github.com/colinrobertson536-oss/moonshot/releases/latest)
 
@@ -15,15 +15,15 @@ On Windows, extract the full folder and launch **Moonshot.exe**. On Mac, check *
 
 ## Invite your group
 
-Use Moonshot 1.2 or later. Only the host needs a [The Odds API key](https://the-odds-api.com/). The [hosted room service](https://moonshot-rooms-536.elephantfoot123.chatgpt.site) keeps working with the host computer off.
+Use Moonshot 1.2.1 or later. Only the host needs a [The Odds API key](https://the-odds-api.com/). The [hosted room service](https://moonshot-rooms-536.elephantfoot123.chatgpt.site) keeps working with the host computer off.
 
-1. Open **Demo data**. Enter the provider key, choose a region, and select **Load leagues**. Desktop builds can remember the key using [Electron secure storage](https://www.electronjs.org/docs/latest/api/safe-storage) on Windows and Mac. Use **Clear key** to remove the local copy.
+1. Open **Odds source**. Enter the provider key, choose a region, and select **Load leagues**. Desktop builds can remember the key using [Electron secure storage](https://www.electronjs.org/docs/latest/api/safe-storage) on Windows and Mac. Use **Clear key** to remove the local copy.
 2. **Select favorites** picks active college basketball, UFC / MMA, NFL and college football competitions. Adjust the selection to 1–8 leagues for a hosted room and select **Get odds**. The provider’s [MMA market](https://the-odds-api.com/sports/mma-ufc-odds.html) may include other promotions.
 3. In **Group room**, select **Create hosted room**. Copy the MS2 invite and save the ADM management code separately before closing. Share only the invite, privately. Anyone with the invite can access the shared board and request an update.
 4. Guests open **Group room**, paste the code and select **Join room**. **Refresh** requests new pregame prices. The first request can use credits. The room shares a five-minute cache and caps usage at 100 credits over seven days per room. Maximum cost per fresh request equals the number of leagues times the number of regions. Failed attempts also reserve that maximum. Separate rooms and direct API calls each use their own allowance against your provider plan.
 5. **Leave room** disconnects your device. **Revoke a room** uses both codes to close it for everyone and delete the stored credential. Clearing a local key does not revoke hosted access.
 
-Choose **Try hosted demo** for a 30-minute test with fictional lines and no key. **Host directly from this device** is the original peer-to-peer option for up to eight guests. Direct hosting requires an open host app and the host controls updates. Direct rooms expire after 30 minutes without fresh data. [PeerJS](https://peerjs.com/) and WebRTC may expose network addresses to peers and signaling services.
+**Host directly from this device** is the original peer-to-peer option for up to eight guests. Direct hosting requires an open host app and the host controls updates. Direct rooms expire after 30 minutes without fresh data. [PeerJS](https://peerjs.com/) and WebRTC may expose network addresses to peers and signaling services.
 
 ### Privacy and connectivity
 
@@ -38,16 +38,15 @@ Rooms share all loaded markets, even those outside personal filters. Screenshots
 - **Slip reader** reads PNG, JPEG and WebP screenshots locally with Tesseract. Check the names, signs, full leg count and posted total before confirming. A posted total takes precedence over multiplied prices. Unmatched, incomplete or related picks cannot establish a joint win probability. Mark same-game and related picks explicitly.
 - **Picks & hedges** compares a nightly single, a 75%+ screen and an illustrative 9–11× gross return over the next 24 hours. The 75% screen requires positive modeled value and support at the same price from at least two other books. No result is normal. The 10× search considers up to ten games per book and two to four legs. It can show negative expected value. A 10× gross payout breaks even at 10% before other costs.
 - **Two-bet calculator** shows net outcomes after both stakes. If a $30 ticket loses, a second $30 bet needs +100 or better to cover it when it wins. An unrelated second bet can also lose, for a $60 total loss. An opposite pick on one parlay leg only covers failure of that leg.
-- **Optimizer** compares the best estimated chance, highest total payout and best estimated average net for the target and leg limit. Set the minimum return to zero for no threshold. **Edit in builder** transfers a ticket.
+- **Optimizer** ranks tickets by highest return at your chosen stake. Use the 1%–99% minimum estimated hit chance slider or a quick preset. It starts at 50%. Choose singles, parlays or both, then set the leg limit. You can switch to **Best chance** or **Best value** without changing eligibility. **Show more tickets** reveals additional results, up to 1,000 per ranking. Every row is a separate alternative using the full selected stake.
 - **Tracker** saves paper tickets, manually recorded outcomes and local JSON exports. Open and void tickets do not count toward settled net. Saved records do not sync across devices.
 
 ## Data sources
 
-- **Demo data** starts offline. All examples are fictional.
-- For upcoming odds, open **Demo data**, paste your personal [The Odds API key](https://the-odds-api.com/) and select a region. **Load leagues** lists active leagues with head-to-head markets. Pick up to 20 and choose **Get odds**. Check the estimated credit use before each manual refresh. A refresh replaces the slate. Coverage varies by sport and bookmaker. MMA can include promotions beyond the UFC.
+- For upcoming odds, open **Odds source**, paste your personal [The Odds API key](https://the-odds-api.com/) and select a region. **Load leagues** lists active leagues with head-to-head markets. Pick up to 20 and choose **Get odds**. Check the estimated credit use before each manual refresh. A refresh replaces the slate. Coverage varies by sport and bookmaker. MMA can include promotions beyond the UFC.
 - Direct requests use an API key header. The HTML version keeps the key in memory. Browsers can block direct API calls from a local file. Use the desktop app or import. No credentials are bundled.
 - **Import JSON** reads an array from the [v4 odds endpoint](https://the-odds-api.com/liveapi/guides/v4/) or a historical response containing `data`. Use complete `h2h` markets with decimal or American prices and ISO or Unix start times. Imports can include completed events. Live requests filter out started events and prices explicitly updated more than six hours ago.
-- **Tracker → Backtest** takes one top-ranked ticket per qualifying slate using the last applied stake, target and maximum legs across all available sports and books. Pick a ranking and load [an example results file](examples/history.json) or download the template in the app. Each slate needs pregame `odds` and a `winners` mapping from unique event IDs to exact outcome names. Use different events across slates. No pushes or partial voids. Limits per file are 12 MB, 100 slates, 100 events per slate, 1,000 events and 10,000 bookmaker records in total.
+- **Tracker → Backtest** takes one top-ranked ticket per qualifying slate using the last applied stake, minimum estimated chance, ticket type and leg limit across all available sports and books. Pick a ranking and supply a JSON object containing a `slates` array. Each slate needs pregame `odds` and a `winners` mapping from unique event IDs to exact outcome names. Use different events across slates. No pushes or partial voids. Limits per file are 12 MB, 100 slates, 100 events per slate, 1,000 events and 10,000 bookmaker records in total.
 
 ## What the numbers mean
 
@@ -56,10 +55,10 @@ The optimizer multiplies decimal prices for one winner per distinct event, using
 For each complete market, normalize inverse prices to sum to one. Average these probabilities across available books, sometimes just one, and multiply across legs assuming independence. Filtering books affects the eligible returns while retaining all books for estimates. An estimate can be wrong even when many books agree.
 
 - **Return** is the stake times the combined decimal price.
-- **Break-even chance** is the stake divided by the return.
+- **Break-even chance** is the stake divided by the return. Small probabilities below 0.01% are shown as approximate frequencies. M means million and B means billion.
 - **Average net** is estimated probability times gross return minus stake. The best result may still be negative.
 
-Small searches enumerate every ticket. Large searches preserve the top ten payouts per leg count and retain a bounded sample of other candidates by probability, value and return range. Maximum payouts are exact under these rules. The UI marks approximate rankings for chance and value. Comparison counts include repeated pricing across books.
+Small searches enumerate every qualifying ticket. Large searches keep a bounded set of promising combinations at each leg count and may miss the highest return. The app marks approximate rankings. The probability filter always applies. All probabilities are market estimates. No ticket guarantees a profit.
 
 ## Build from source
 

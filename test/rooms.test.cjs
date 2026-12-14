@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const { prices, frame } = require('./room-input.cjs');
 require('../src/odds.js');
 require('../src/room-codec.js');
 require('../src/rooms.js');
@@ -65,7 +66,7 @@ function network(t) {
   async function flush() {
     while (work.length) await Promise.all(work.splice(0));
   }
-  async function host(events = MoonOdds.demo(), kind = 'Demo') {
+  async function host(events = prices(), kind = 'Live') {
     const room = client();
     const initial = { events, kind, updatedAt: Date.now() - 10000 };
     await room.host(initial);
@@ -94,15 +95,15 @@ test('one host request per refresh reprices the optimizer for all guests without
   t.after(() => { globalThis.moonFetch = original; });
   const secret = 'test-host-credential';
   let requests = 0;
-  const league = 'mma_mixed_martial_arts';
+  const league = 'sport_unit';
   globalThis.moonFetch = async (url, options) => {
     assert.equal(options.headers['x-api-key'], secret);
     assert.ok(!url.includes(secret));
     requests++;
     const data = [1,2].map(i => ({
-      id: 'original-' + i, sport_key: league, sport_title: 'MMA', home_team:'A'+i, away_team:'B'+i,
+      id: 'original-' + i, sport_key: league, sport_title: 'L', home_team:'A'+i, away_team:'B'+i,
       commence_time: new Date(Date.now()+3600000).toISOString(),
-      bookmakers: [{key:'example', title:'Example', markets:[{key:'h2h', outcomes:[
+      bookmakers: [{key:'t', title:'T', markets:[{key:'h2h', outcomes:[
         {name:'A'+i, price:requests+1}, {name:'B'+i, price:1.5}
       ]}]}]
     }));
@@ -128,8 +129,8 @@ test('one host request per refresh reprices the optimizer for all guests without
 
 test('host publishes chunked encrypted snapshots, refreshes guests, and serves the latest to late joiners', async t => {
   const net = network(t);
-  const base = MoonOdds.demo();
-  const events = Array.from({ length: 90 }, (_, i) => ({ ...base[i % base.length], id: 'provider-' + i }));
+  const base = prices();
+  const events = Array.from({ length: 90 }, (_, i) => ({ ...base[0], id: 'provider-' + i }));
   const host = await net.host(events);
   const first = await net.join(host);
   const chunks = first.link.remote.sent;
@@ -146,7 +147,7 @@ test('host publishes chunked encrypted snapshots, refreshes guests, and serves t
   assert.ok(!host.peer.id.includes(host.status().code));
   assert.ok(!first.peer.id.includes(host.status().code));
   const next = host.initial.updatedAt + 1000;
-  await host.update(base, 'Demo', next);
+  await host.update(base, 'Live', next);
   await net.flush();
   const second = await net.join(host);
   assert.equal(first.snapshots.length, 2);
@@ -187,7 +188,7 @@ test('older host updates and repeated, delayed or concurrent guest frames never 
 test('guests cannot request updates or push commands to the host', async t => {
   const net = network(t), host = await net.host(), guest = await net.join(host);
   const other = await net.join(host);
-  await guest.update(MoonOdds.demo(), 'Live', Date.now());
+  await guest.update(prices(), 'Live', Date.now());
   assert.deepEqual(guest.link.sent, []);
   guest.link.send('refresh');
   await net.flush();
@@ -205,15 +206,15 @@ test('rooms stay on their original source and release guest slots on departure',
   assert.equal(ninth.status(), null);
   assert.deepEqual(ninth.snapshots, []);
   assert.equal(host.status().count, 8);
-  await assert.rejects(host.update(MoonOdds.demo(), 'Live', Date.now()), /source/i);
+  await assert.rejects(host.update(prices(), 'Demo', Date.now()));
   const { key } = await RoomCodec.derive(host.status().code);
-  guests[0].link.remote.send('!' + await RoomCodec.seal(key, MoonOdds.demo(), 'Live', Date.now()));
+  guests[0].link.remote.send('!' + await frame(key, prices(), 'Demo'));
   await net.flush();
   assert.equal(guests[0].status(), null);
   assert.equal(guests[0].snapshots.length, 1);
   assert.equal(host.status().count, 7);
   const replacement = await net.join(host);
-  assert.equal(replacement.snapshots[0].kind, 'Demo');
+  assert.equal(replacement.snapshots[0].kind, 'Live');
   assert.equal(host.status().count, 8);
 });
 
@@ -230,7 +231,7 @@ test('a stale authenticated frame is rejected and malformed chunks fail closed',
   const guest = await net.join(host);
   const { key } = await RoomCodec.derive(host.status().code);
   const now = Date.now();
-  const sealed = await RoomCodec.seal(key, MoonOdds.demo(), 'Demo', now);
+  const sealed = await RoomCodec.seal(key, prices(), 'Live', now);
   t.mock.method(Date, 'now', () => now + 31 * 60000);
   guest.link.remote.send('!' + sealed);
   await net.flush();

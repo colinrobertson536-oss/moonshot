@@ -130,7 +130,7 @@ function smokeTest(archive, mac) {
     if (mac) execFileSync('/usr/bin/ditto', ['-x', '-k', archive, temp], options);
     else execFileSync('tar.exe', ['-xf', archive, '-C', temp], options);
     execFileSync(executable, ['--moonshot-smoke', '--user-data-dir=' + path.join(temp, 'profile')], options);
-    console.log('Verified desktop startup, sandbox, odds bridge and demo optimizer.');
+    console.log('Verified desktop startup, sandbox, odds bridge and empty board.');
   } finally {
     fs.rmSync(temp, { force: true, recursive: true, maxRetries: 5 });
   }

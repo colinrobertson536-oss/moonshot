@@ -21,8 +21,11 @@
 .slip-entry input{padding:10px;width:100%;font-size:13px}
 .slip-entry input[data-field="price"]{font-variant-numeric:tabular-nums}
 #slip-note strong{font-weight:580;color:var(--ink);display:block;margin-bottom:4px}
+.slip-connect{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.slip-connect button{flex:none}
 .slip-confirm{border:1px solid #383d44;background:#1c1f23;border-radius:9px;padding:12px 14px;font-size:13px;line-height:1.55}
 .slip-confirm p{margin:0 0 8px}
 .slip-confirm label{line-height:1.45}
 @media(max-width:830px){.slip-grid{grid-template-columns:1fr;gap:14px}.slip-preview{max-height:40vh}}
 @media(max-width:480px){.slip-entry{grid-template-columns:minmax(0,1fr) 85px 32px;gap:6px}.slip-entry small{grid-column:1/-1}.slip-index{display:none}.slip-pair{gap:8px}}
+@media(max-width:540px){.slip-connect{display:grid;gap:8px}}

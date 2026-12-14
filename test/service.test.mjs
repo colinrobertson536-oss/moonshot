@@ -56,7 +56,7 @@ test('later requests sweep old rooms even when nobody reuses a code', async t=>{
   await post(request);
   assert.equal(bucket.entries.size,2);
   const tasks=[];
-  await worker.fetch(new Request('https://local.invalid/room',{method:'POST',body:'{"action":"demo"}'}),env,{waitUntil:p=>tasks.push(p)});
+  await worker.fetch(new Request('https://local.invalid/room',{method:'POST',body:JSON.stringify({action:'read',code:wrongCode})}),env,{waitUntil:p=>tasks.push(p)});
   await Promise.all(tasks);
   assert.equal(bucket.entries.size,1);
 });
@@ -286,19 +286,12 @@ test('a result arriving after expiry is never delivered', async t => {
   assert.equal(provider.prices.length, 2);
 });
 
-test('stateless demo rooms expire after thirty minutes without accessing live odds', async t => {
-  const {post, read, clock, provider, bucket} = fixture(t);
-  const {code, expires} = await post({action: 'demo'});
-  assert.equal(expires, clock.now + 30 * minute);
-  const board = await read(code);
-  assert.equal(board.kind, 'Demo');
-  assert.equal(board.remaining, null);
-  assert.ok(board.events.length);
-  clock.now = expires;
-  await read(code, 403);
-  assert.equal(provider.catalogs, 0);
-  assert.equal(provider.prices.length, 0);
-  assert.equal(bucket.entries.size, 0);
+test('rejects obsolete room actions and never returns generated lines',async t=>{
+  const {post,provider,bucket}=fixture(t);
+  await post({action:'demo'},400);
+  assert.equal(provider.catalogs,0);
+  assert.equal(provider.prices.length,0);
+  assert.equal(bucket.entries.size,0);
 });
 
 test('only valid POST bodies are accepted and unconfigured services fail closed', async t => {

@@ -3,7 +3,7 @@
 (() => {
   'use strict';
 
-  function run(raw, { stake, target, maxLegs, mode } = {}) {
+  function run(raw, { stake, minChance, minLegs, maxLegs, mode } = {}) {
     const slates = raw?.slates;
     if (!Array.isArray(slates) || slates.length < 1 || slates.length > 100) {
       throw new Error('History needs a slates array with 1 to 100 entries.');
@@ -42,8 +42,8 @@
 
     let played = 0, wins = 0, paid = 0, approximate = false;
     for (const { events, prefix, winners } of snapshots) {
-      const ranking = globalThis.MoonEngine.search(events, { stake, target, maxLegs });
-      approximate ||= ranking.stats.approximate && mode !== 'payout';
+      const ranking = globalThis.MoonEngine.search(events, { stake, minChance, minLegs, maxLegs, limit: 1 });
+      approximate ||= ranking.stats.approximate;
       const ticket = ranking[mode][0];
       if (!ticket) continue;
       const byId = new Map(events.map(event => [event.id, event]));

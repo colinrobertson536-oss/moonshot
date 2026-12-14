@@ -1,8 +1,10 @@
-**Moonshot 1.2** adds a ticket builder, favorite and underdog labels, single-pick profits in dollars, a local screenshot reader and a two-ticket calculator. Picks & hedges includes a 75%+ market screen and a near-10× return search. Outcomes are uncertain and a second bet can also lose.
+**Moonshot 1.2.1** starts with a clean board. Choose **Load odds**, **Join room** or **Read a slip**. The builder, optimizer and picks use only the data you supply or load.
 
-**Hosted rooms** work with the host computer off. Open **Demo data**, load 1–8 leagues with your [The Odds API](https://the-odds-api.com/) key, then choose **Group room → Create hosted room**. Desktop apps can remember the key securely. Creating a room stores an encrypted copy on the service.
+Set your stake in **Optimizer**. Highest payout comes first. Use the new 1%–99% chance slider to screen singles, parlays or both. The default is 50%. Large boards can use approximate rankings. The tracker removes tickets from the old simulated boards and preserves tickets from live feeds and imports. Very small probabilities display as “1 in …” estimates.
 
-Share only the MS2 invite. Keep the ADM management code private for revocation. Guests need no key. Rooms expire after seven days with a shared five-minute cache and a cap of 100 credits per room. Prices are pregame only. Try **Group room → Try hosted demo** without a key.
+**Hosted rooms** work with the host computer off. Open **Odds source**, load 1–8 leagues with your [The Odds API](https://the-odds-api.com/) key, then choose **Group room → Create hosted room**. Desktop apps can remember the key securely. Creating a room stores an encrypted copy on the service.
+
+Share only the MS2 invite. Keep the ADM management code private for revocation. Guests need no key. Rooms expire after seven days with a shared five-minute cache and a cap of 100 credits per room. Prices are pregame only.
 
 | Device | Download and launch |
 | --- | --- |

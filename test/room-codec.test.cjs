@@ -1,9 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-require('../src/odds.js');
+const { prices, frame } = require('./room-input.cjs');
 require('../src/room-codec.js');
 const { code, derive, seal, open } = globalThis.RoomCodec;
-const sample = () => globalThis.MoonOdds.demo();
 const keyForTest = async () => (await derive(code())).key;
 
 test('room codes address the same peer across clients without disclosing the code', async () => {
@@ -20,19 +19,17 @@ test('room codes address the same peer across clients without disclosing the cod
   assert.equal(host.key.algorithm.length, 256);
   await assert.rejects(crypto.subtle.exportKey('raw', host.key));
   for (const bad of [null, 5, 'short', 'z'.repeat(32), token + '0']) await assert.rejects(derive(bad));
-  for (const kind of ['Demo', 'Live']) {
-    const events = sample(), updatedAt = Date.now();
-    const packet = await seal(host.key, events, kind, updatedAt);
-    assert.notEqual(packet, await seal(host.key, events, kind, updatedAt));
-    assert.deepEqual(await open(guest.key, packet), {
-      events: events.map((event, i) => ({ ...event, id: 'e' + (i + 1) })), kind, updatedAt
-    });
-  }
+  const events = prices(), updatedAt = Date.now(), kind = 'Live';
+  const packet = await seal(host.key, events, kind, updatedAt);
+  assert.notEqual(packet, await seal(host.key, events, kind, updatedAt));
+  assert.deepEqual(await open(guest.key, packet), {
+    events: events.map((event, i) => ({ ...event, id: 'e' + (i + 1) })), kind, updatedAt
+  });
 });
 
 test('rejects the wrong secret, altered IV, altered ciphertext and malformed frames', async () => {
   const key = await keyForTest();
-  const message = await seal(key, sample(), 'Live', Date.now());
+  const message = await seal(key, prices(), 'Live', Date.now());
   const flip = i => message.slice(0, i) + (message[i] === 'A' ? 'B' : 'A') + message.slice(i + 1);
   await assert.rejects(open(await keyForTest(), message), /verify/);
   for (const bad of [null, {}, '', flip(0), flip(5), flip(128), message.slice(0, -1), message + ' ', 'M1.!!!']) {
@@ -41,12 +38,12 @@ test('rejects the wrong secret, altered IV, altered ciphertext and malformed fra
 });
 
 test('only sanitized, normalized data goes on the wire, including renamed IDs', async () => {
-  const key = await keyForTest(), events = sample();
+  const key = await keyForTest(), events = prices();
   Object.assign(events[0], { id: 'private-id', title: 'private-title', apiKey: 'private-key',
     bookmakers: [{ secret: 'private-raw' }], toJSON: () => ({ token: 'private-token' }) });
   events[0].outcomes.extra = 'private-extra';
-  events[0].odds.Summit.extra = 'private-prices';
-  const message = await seal(key, events, 'Demo', Date.now());
+  events[0].odds.T.extra = 'private-prices';
+  const message = await seal(key, events, 'Live', Date.now());
   // Inspect the authenticated plaintext directly, prior to inbound validation.
   const wire = Buffer.from(message.slice(3), 'base64');
   const params = { name: 'AES-GCM', additionalData: Buffer.from('Moonshot/rooms/v1/odds'), iv: wire.subarray(0, 12) };
@@ -58,25 +55,21 @@ test('only sanitized, normalized data goes on the wire, including renamed IDs', 
 
 test('validates received odds even if another room member authenticated the data', async () => {
   const key = await keyForTest();
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const events = sample();
-  events[0].odds.Summit[0] = -10;
-  const body = JSON.stringify({ events, kind: 'Live', updatedAt: Date.now() });
-  const cipher = await crypto.subtle.encrypt({
-    name: 'AES-GCM', additionalData: Buffer.from('Moonshot/rooms/v1/odds'), iv
-  }, key, Buffer.from(body));
-  const forged = 'M1.' + Buffer.concat([iv, Buffer.from(cipher)]).toString('base64');
-  await assert.rejects(open(key, forged), /Invalid/);
+  const events = prices();
+  events[0].odds.T[0] = -10;
+  await assert.rejects(open(key, await frame(key, events, 'Live')), /Invalid/);
+  await assert.rejects(open(key, await frame(key, prices(), 'Demo')));
+  await assert.rejects(seal(key, prices(), 'Demo', Date.now()));
 });
 
 test('refuses stale, far future, imported or malformed snapshots', async () => {
   const key = await keyForTest(), now = Date.now();
   for (const date of [now - 31 * 60000, now + 6 * 60000, NaN, String(now)]) {
-    await assert.rejects(seal(key, sample(), 'Demo', date), /stale/);
+    await assert.rejects(seal(key, prices(), 'Live', date), /stale/);
   }
-  await seal(key, sample(), 'Live', now + 4 * 60000);
-  await assert.rejects(seal(key, sample(), 'Import', now));
-  const row = sample()[0];
+  await seal(key, prices(), 'Live', now + 4 * 60000);
+  await assert.rejects(seal(key, prices(), 'Import', now));
+  const row = prices()[0];
   for (const changes of [
     { odds: {} }, { odds: { East: [1.9] } }, { odds: { East: [1, 2] } },
     { odds: { East: [Infinity, 2] } }, { odds: { East: ['2.2', 2] } },
@@ -84,12 +77,12 @@ test('refuses stale, far future, imported or malformed snapshots', async () => {
     { outcomes: ['A', 'A'] }, { league: '<script>' }, { sport: 'a'.repeat(121) },
     { start: 'invalid date' }
   ]) await assert.rejects(seal(key, [{ ...row, ...changes }], 'Live', now));
-  await assert.rejects(seal(key, [row, row], 'Demo', now));
-  await assert.rejects(seal(key, [], 'Demo', now));
+  await assert.rejects(seal(key, [row, row], 'Live', now));
+  await assert.rejects(seal(key, [], 'Live', now));
 });
 
 test('enforces size limits before accepting or transmitting an oversized snapshot', async () => {
-  const key = await keyForTest(), row = sample()[0];
+  const key = await keyForTest(), row = prices()[0];
   await assert.rejects(open(key, 'M1.' + 'a'.repeat(1400000)), /too large/);
   await assert.rejects(seal(key, Array(1001).fill(row), 'Live', Date.now()), /too large/);
   const large = Array.from({ length: 1000 }, (_, i) => ({

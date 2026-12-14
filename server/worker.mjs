@@ -34,7 +34,6 @@ async function sweep(bucket,now){
   if(expired.length)await bucket.delete(expired);
 }
 const validList=(arr,max,match)=>Array.isArray(arr)&&arr.length>0&&arr.length<=max&&new Set(arr).size===arr.length&&arr.every(x=>typeof x==='string'&&match.test(x));
-const demoCode=async (env,expiry)=>'MS2-'+expiry+(await hash('demo/'+env.ROOM_SECRET+'/'+expiry)).slice(0,24);
 async function createRoom(env,{apiKey,leagues,regions}) {
   if(typeof apiKey!=='string'||!/^[a-zA-Z0-9_-]{12,160}$/.test(apiKey)||
     !validList(leagues,8,/^[a-z0-9_]{1,120}$/i)||!validList(regions,2,/^(us2?|uk|au|ca|eu|de|fi|fr|se)$/))
@@ -53,11 +52,7 @@ async function createRoom(env,{apiKey,leagues,regions}) {
 }
 async function accessRoom(env,{action,code,admin}){
   if(typeof code!=='string'||!/^MS2-[a-f0-9]{32}$/.test(code))return missing();
-  const expiry=code.slice(4,12);
   const now=Date.now();
-  if(action==='read' && parseInt(expiry,16)*1000>now && code===await demoCode(env,expiry)){
-    return reply({...RoomCodec.snapshot(MoonOdds.demo(),'Demo',now),expires:parseInt(expiry,16)*1000,remaining:null,next:now,warnings:[]});
-  }
   const id=await locator(code);
   const obj=await env.BUCKET.get(id);
   if(!obj)return missing();
@@ -114,10 +109,6 @@ export default {
       for await(const chunk of request.body){bytes+=chunk.length;if(bytes>4096)return fail('Request too large.');raw+=dec.decode(chunk);}
       let data;
       try{data=JSON.parse(raw);}catch{return fail('Invalid room request.');}
-      if(data?.action==='demo'){
-        const expires=Math.floor((Date.now()+30*minute)/1000);
-        return reply({code:await demoCode(env,expires.toString(16)),expires:expires*1000});
-      }
       if(data?.action==='create')return await createRoom(env,data);
       if(data?.action==='read'||data?.action==='revoke')return await accessRoom(env,data);
       return fail('Invalid room request.');

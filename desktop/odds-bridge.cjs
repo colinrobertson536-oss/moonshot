@@ -71,9 +71,6 @@ function roomBody(payload) {
     values.length <= max && [...values].every(v => typeof v === 'string' && rule.test(v));
   const { action } = payload;
   switch (action) {
-    case 'demo':
-      if (!hasOnly(['action'])) return null;
-      break;
     case 'read':
       if (!hasOnly(['action', 'code']) || !validCode) return null;
       break;

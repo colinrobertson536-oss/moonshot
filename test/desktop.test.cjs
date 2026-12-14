@@ -8,7 +8,7 @@ const { readZip, writeZip, pack, unpack } = require('../desktop/zip.cjs');
 const { makeIcons } = require('../desktop/icons.cjs');
 
 const base = 'https://api.the-odds-api.com/v4/sports/';
-const url = base + 'americanfootball_nfl/odds/?markets=h2h&regions=us%2Cus2&oddsFormat=decimal';
+const url = base + 'sport_unit/odds/?markets=h2h&regions=us%2Cus2&oddsFormat=decimal';
 
 test('desktop bridge permits catalog and specific moneylines only', () => {
   assert.equal(endpoint(base), base);
@@ -17,7 +17,7 @@ test('desktop bridge permits catalog and specific moneylines only', () => {
     null, '', base + '?apiKey=wrong', base.replace('https:', 'http:'),
     url.replace('.com/', '.com.invalid/'), url + '#test', url + '&apiKey=test',
     url + '&regions=us', url.replace('h2h', 'totals'), url.replace('us2', 'xx'),
-    url.replace('americanfootball_nfl', '../v4'), url.replace('americanfootball_nfl', 'x%2Ftest')
+    url.replace('sport_unit', '../v4'), url.replace('sport_unit', 'x%2Ftest')
   ]) assert.equal(endpoint(bad), null);
 });
 
@@ -47,10 +47,10 @@ test('desktop bridge rejects malformed requests, oversized or sensitive results'
 
 const code = 'MS2-' + 'a1'.repeat(16);
 const admin = 'ADM-' + '2b'.repeat(16);
-const creation = {action: 'create', apiKey: 'dummy', leagues: ['basketball_nba'], regions: ['us', 'us2']};
+const creation = {action: 'create', apiKey: 'dummy', leagues: ['sport_unit'], regions: ['us', 'us2']};
 
 test('only the fixed room service receives validated actions, including error responses', async () => {
-  for (const payload of [creation, {action: 'demo'}, {action: 'read', code}, {action: 'revoke', code, admin}]) {
+  for (const payload of [creation, {action: 'read', code}, {action: 'revoke', code, admin}]) {
     const result = await roomRequest(payload, async (url, options) => {
       assert.equal(url, 'https://moonshot-rooms-536.elephantfoot123.chatgpt.site/room');
       assert.deepEqual(options.headers, { 'Content-Type': 'text/plain;charset=UTF-8' });
@@ -74,7 +74,7 @@ test('room requests reject arbitrary fields and malformed or excessive data befo
   let attempts = 0;
   for (const payload of [
     null, [], {}, { action: 'read', code: 'MS2-x' }, { action: 'read', code, admin },
-    { action: 'delete', code }, { action: 'demo', apiKey: 'dummy' },
+    { action: 'delete', code }, { action: 'demo' },
     { action: 'revoke', code, admin: code }, { action: 'revoke', code, admin, extra: 'x' },
     { ...creation, url: 'https://example.invalid' }, { ...creation, apiKey: 'a\nb' },
     { ...creation, regions: ['not_allowed'] }, { ...creation, leagues: ['../'] },

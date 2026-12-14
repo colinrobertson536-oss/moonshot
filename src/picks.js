@@ -4,7 +4,7 @@
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
   const money = n => Math.abs(n) < .005 ? '$0.00' : Math.abs(n) >= 1e10 ? '$' + n.toExponential(2) : dollars.format(n);
-  const pct = p => p < .0005 ? '<0.05%' : p >= .9995 ? '>99.95%' : (p * 100).toFixed(1) + '%';
+  const pct = p => p < .0005 ? MoonPricing.percent(p) : p >= .9995 ? '>99.95%' : (p * 100).toFixed(1) + '%';
   const signed = n => '<span class="' + (n < -.004999 ? 'negative' : n > .004999 ? 'positive' : '') + '">' + money(n) + '</span>';
   const american = d => d >= 2 ? '+' + Math.round((d - 1) * 100) : '−' + Math.round(100 / (d - 1));
   const odds = d => '<span class="price">' + american(d) + '<small>' +
@@ -20,8 +20,8 @@
     ['College football', s => /ncaaf|college football|ncaa.*football|football.*ncaa/i.test(s)]
   ];
   const modes = { best: 'Pick of the night', qualified: '75%+ screen', tenfold: 'Near 10×' };
-  const moneyField = (name, label, value) => `<label>${label}<span class="control"><span>$</span><input
-    type="number" min="0.01" step="0.01" inputmode="decimal" data-pc-amount="${name}" required value="${value}"></span></label>`;
+  const moneyField = (name, label) => `<label>${label}<span class="control"><span>$</span><input
+    type="number" min="0.01" step="0.01" inputmode="decimal" data-pc-amount="${name}" required></span></label>`;
 
   function mount(root, api) {
     let selected = 'best', filter = 0, lastStake, current, amount;
@@ -37,7 +37,7 @@
         <div class="pc-filters" role="group" aria-label="Sports">
           ${filters.map(([name], i) => `<button type="button" data-pc="sport" data-sport="${i}">${name}</button>`).join('')}
         </div>
-        <div class="pc-stake">${moneyField('picks', 'Paper stake', 30)}</div>
+        <div class="pc-stake">${moneyField('picks', 'Paper stake')}</div>
       </div>
       <div class="pc-choices" role="group" aria-label="Pick criteria">
         ${Object.entries(modes).map(([key, name]) => `<button type="button" data-pc="mode" data-mode="${key}"><span>${name}</span><small></small></button>`).join('')}
@@ -46,12 +46,12 @@
       <div class="pc-method muted">Estimates average each book’s probabilities after removing its margin. Parlays assume independent events. Books can share prices, so even broad agreement can be wrong.</div>
       <section class="panel section pc-calculator" aria-label="Two-bet calculator">
         <div class="between"><h2>Two-bet calculator</h2><button type="button" data-pc="reset" class="iconbtn">${icon('rotate-ccw')} Reset</button></div>
-        <p class="muted">Compare two separate tickets. A second bet can also lose. Each result below includes both stakes.</p>
+        <p class="muted">Enter two separate tickets to compare all four outcomes. Both bets can lose.</p>
         <div class="pc-fields">
-          ${moneyField('first', 'First stake', 30)}
-          ${moneyField('gross', 'First total return', 14000)}
-          ${moneyField('second', 'Second stake', 30)}
-          <label>Second odds (US)<span class="control"><input type="text" data-pc-amount="price" required value="+100" autocomplete="off" spellcheck="false"></span></label>
+          ${moneyField('first', 'First stake')}
+          ${moneyField('gross', 'First total return')}
+          ${moneyField('second', 'Second stake')}
+          <label>Second odds (US)<span class="control"><input type="text" data-pc-amount="price" required autocomplete="off" spellcheck="false"></span></label>
         </div>
         <div class="pc-scenarios" aria-live="polite"></div>
       </section>`;
@@ -62,12 +62,16 @@
       const second = field('second').valueAsNumber;
       const raw = field('price').value.trim().replace('−', '-');
       const us = Number(raw);
+      if (!raw || ['first','second','gross'].some(name => !field(name).value)) {
+        output.innerHTML = '<p class="pc-rule">Include the stake in the first return. Use a plus or minus sign for American odds.</p>';
+        return;
+      }
       if (!['first','second','gross'].every(name => field(name).validity.valid) || gross < first) {
         output.innerHTML = '<p class="note alert">Use positive dollar amounts. The first return must include its stake.</p>';
         return;
       }
       if (!/^[+-]?\d+(\.\d+)?$/.test(raw) || Math.abs(us) < 100 || Math.abs(us) > 1e7) {
-        output.innerHTML = '<p class="note alert">Enter American odds such as −250 or +100.</p>';
+        output.innerHTML = '<p class="note alert">Enter American odds of at least +100 or at most −100.</p>';
         return;
       }
       try {
@@ -87,12 +91,13 @@
       if (Number.isFinite(stake) && Number.isFinite(gross) && stake > 0 && gross >= stake) {
         field('first').value = stake.toFixed(2);
         field('gross').value = gross.toFixed(2);
-        field('second').value = stake.toFixed(2);
-        field('price').value = '+100';
+        field('second').value = '';
+        field('price').value = '';
       }
       calculator();
       el('.pc-calculator').scrollIntoView({ block: 'start' });
-      field('second').focus({ preventScroll: true });
+      const next = ['first','gross','second','price'].find(name => !field(name).value);
+      field(next || 'second').focus({ preventScroll: true });
     }
 
     function ticket(t, lookup) {
@@ -105,7 +110,7 @@
       const explanation = selected === 'qualified'
         ? `All ${t.referenceCount} other books individually imply at least 75% and positive modeled value at this price.`
         : selected === 'tenfold'
-          ? 'A 2–4 pick example returning 9–11× the stake. The search samples up to 10 events per book.'
+          ? 'A 2–4 pick ticket returning 9–11× the stake. The search checks up to 10 events per book.'
           : 'Highest estimated average net among the available single picks.';
       return `<article class="panel pc-main">
         <div class="section">
@@ -152,7 +157,21 @@
 
     function render() {
       const now = Date.now(), books = api.getBooks(), output = el('.pc-output');
-      const rows = api.getEvents().filter(e => filters[filter][1](e.league + ' ' + e.sport));
+      const events = api.getEvents() || [];
+      const empty = !events.length || books?.length === 0;
+      for (const selector of ['.pc-tools', '.pc-choices', '.pc-method']) el(selector).hidden = empty;
+      current = null;
+      if (empty) {
+        el('.pc-source').textContent = 'Use the calculator below with your own ticket prices.';
+        output.innerHTML = `<section class="panel pc-start">
+          <div class="pc-start-icon">${icon('chart-no-axes-column-increasing')}</div>
+          <div><h2>${events.length ? 'No sportsbooks selected' : 'Connect an odds board'}</h2>
+          <p class="muted">Load upcoming games to compare moneylines, screen for high-probability picks and check the cost of a hedge.</p></div>
+          <button type="button" class="primary" data-action="data">${icon('radio')} Load odds</button>
+        </section>`;
+        return;
+      }
+      const rows = events.filter(e => filters[filter][1](e.league + ' ' + e.sport));
       const count = rows.filter(e => Date.parse(e.start) > now && Date.parse(e.start) <= now + 86400000 &&
         (!books || books.some(book => Object.hasOwn(e.odds, book)))).length;
       const source = api.getSource();
@@ -160,7 +179,6 @@
         ' · ' + count + (count === 1 ? ' event' : ' events') + ' in the next 24 hours';
       for (const btn of root.querySelectorAll('[data-sport]')) btn.setAttribute('aria-pressed', String(+btn.dataset.sport === filter));
       amount = field('picks').valueAsNumber;
-      current = null;
       try {
         const valid = field('picks').validity.valid && amount <= 1000000;
         const matches = valid ? MoonPricing.suggestions(rows, books, amount, now) : {};
@@ -181,7 +199,7 @@
           const title = !matches.best ? 'No upcoming events' : selected === 'qualified' ? 'No single passed the 75% screen' : 'No nearby 10× ticket';
           const body = !matches.best ? 'Check the selected leagues, sports and sportsbooks or load fresh odds.' :
             selected === 'qualified' ? 'A single needs a 75% or higher market estimate and positive modeled value. At least two other books must have prices, and every other book must independently meet both thresholds.' :
-            'No 2–4 pick ticket in this sample returned 9–11× the stake at one sportsbook. The search checks up to ten events per book.';
+            'No 2–4 pick ticket in this search returned 9–11× the stake at one sportsbook. The search checks up to ten events per book.';
           output.innerHTML = `<div class="panel empty">${icon('list-filter')}<h2>${title}</h2><p class="muted">${body}</p></div>`;
           return;
         }
@@ -207,7 +225,10 @@
         case 'sport': filter = +button.dataset.sport; render(); break;
         case 'mode': selected = button.dataset.mode; render(); break;
         case 'compare': compare(); break;
-        case 'reset': compare(30, 14000); break;
+        case 'reset':
+          for (const name of ['first','gross','second','price']) field(name).value = '';
+          compare();
+          break;
         case 'seed': if (current) compare(amount, current.gross); break;
         case 'draft': if (current) api.onDraft(current.legs, amount); break;
       }

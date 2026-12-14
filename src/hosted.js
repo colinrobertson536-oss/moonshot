@@ -22,8 +22,9 @@
     return response;
   }
   async function create(key,leagues,regions) {
-    const info=await send(key?{action:'create',apiKey:key,leagues,regions}:{action:'demo'});
-    if(!valid(info.code)||!Number.isSafeInteger(info.expires)|| (key&&!owner(info.admin)))
+    if(!key)throw new Error('Load odds with a provider key to create a hosted room.');
+    const info=await send({action:'create',apiKey:key,leagues,regions});
+    if(!valid(info.code)||!Number.isSafeInteger(info.expires)||!owner(info.admin))
       throw new Error('Could not confirm the room. Try again.');
     return {code:info.code,admin:info.admin,expires:info.expires,remaining:info.remaining};
   }
@@ -32,9 +33,9 @@
     const data=await send({action:'read',code});
     const board=RoomCodec.snapshot(data.events,data.kind,data.updatedAt);
     if(!Number.isSafeInteger(data.expires)||data.expires<Date.now()||!Number.isSafeInteger(data.next)||
-       (board.kind==='Live'&&(!Number.isSafeInteger(data.remaining)||!Number.isSafeInteger(data.cost))))
+       !Number.isSafeInteger(data.remaining)||!Number.isSafeInteger(data.cost))
       throw new Error('Room expired or invalid. Check your clock and invite.');
-    return {...board,code,expires:data.expires,next:data.next,remaining:board.kind==='Live'?data.remaining:null,cost:board.kind==='Live'?data.cost:0,
+    return {...board,code,expires:data.expires,next:data.next,remaining:data.remaining,cost:data.cost,
       warnings:Array.isArray(data.warnings)?data.warnings.map(String):[]};
   }
   async function revoke(code,admin) {

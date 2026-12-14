@@ -116,7 +116,7 @@ function analyze({ rows, combined, stake, correlated, declared=0, parlay=false, 
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const usd = x => Math.abs(x) >= 1e10 ? '$'+x.toExponential(3) :
   x.toLocaleString('en-US',{style:'currency',currency:'USD'});
-const pct = p => p < 1e-7 ? (p*100).toExponential(3)+'%' : Number((p*100).toPrecision(5))+'%';
+const pct = p => MoonPricing.percent(p);
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 function mount(root, opts) {
@@ -138,7 +138,7 @@ function mount(root, opts) {
         <p id="slip-status" class="note" role="status"></p>
         <div class="slip-preview" hidden><img alt="Your slip for checking the detected picks"></div>
         <details class="slip-raw"><summary>Paste or edit slip text</summary>
-          <textarea id="slip-text" maxlength="30000" rows="7" autocomplete="off" aria-label="Slip text" spellcheck="false" placeholder="2-leg parlay +350&#10;Nico Bell -125&#10;Seattle Arc +150&#10;Stake $30"></textarea>
+          <textarea id="slip-text" maxlength="30000" rows="7" autocomplete="off" aria-label="Slip text" spellcheck="false" placeholder="Paste your slip text here, with each pick and its odds on a separate line."></textarea>
           <button class="secondary" data-slip="read">Read text</button>
         </details>
       </div>
@@ -152,7 +152,7 @@ function mount(root, opts) {
           <label class="check"><input type="checkbox" id="slip-linked">Same game or related picks</label>
           <div class="between"><h3>Review picks</h3>
             <button class="secondary" data-slip="add">+ Add pick</button></div>
-          <small>American odds need a sign (+150 or −110). Use a decimal point for 2.50.</small>
+          <small>Use a plus or minus sign for American odds, or a decimal point for decimal odds.</small>
           <div class="slip-items"></div>
           <div class="slip-confirm" hidden>
             <p class="alert" role="status"></p>
@@ -182,7 +182,8 @@ function mount(root, opts) {
     objectURL=''; preview.hidden=true; preview.firstChild.removeAttribute('src');
     text.value=''; find('.slip-raw').open=false; notify('');
     rows=[{name:'',price:''},{name:'',price:''}];
-    stake.value=Number(opts.stake) || 30; total.value=''; linked.checked=false;
+    const preferred = Number(opts.getStake?.() ?? opts.stake);
+    stake.value=Number.isFinite(preferred) && preferred>0 ? preferred : ''; total.value=''; linked.checked=false;
     review=null; status=''; paint();
   }
   function paint() {
@@ -190,7 +191,7 @@ function mount(root, opts) {
     find('.slip-items').innerHTML=rows.map((row,i)=>`<div class="slip-entry" data-leg="${i}">
       <span class="slip-index">${i+1}</span>
       <input aria-label="Pick ${i+1}" autocomplete="off" placeholder="Team or player" maxlength="140" data-field="name" value="${esc(row.name)}">
-      <input aria-label="Odds for pick ${i+1}" placeholder="+150" maxlength="20" data-field="price" value="${esc(row.price)}">
+      <input aria-label="Odds for pick ${i+1}" placeholder="Odds" maxlength="20" data-field="price" value="${esc(row.price)}">
       <button class="iconbtn" aria-label="Remove pick ${i+1}" data-slip="remove">${icon('x')}</button>
       <small></small>
     </div>`).join('');
@@ -198,8 +199,9 @@ function mount(root, opts) {
     update();
   }
   function update() {
+    const board = events();
     const result = analyze({rows,stake:stake.value,combined:total.value,correlated:linked.checked,
-      ...review,confirmed:!review||confirm.checked}, events());
+      ...review,confirmed:!review||confirm.checked}, board);
     const {matches,prices,amount,override,linked:related,repeated,multiple,gross,breakEven,
       probability:chance,ev:value,mismatch,reviewed} = result;
     find('.slip-confirm').hidden=!review;
@@ -225,7 +227,7 @@ function mount(root, opts) {
     if (!override && !related && !multiple && reviewed) notes.push('Enter odds for every pick or use the posted total.');
     if (override && multiple) notes.push('The posted total takes priority over individual odds.');
     if (!override && multiple) notes.push('Return uses multiplied prices. Enter the book’s total to include boosts and price adjustments.');
-    if (!chance && !related) notes.push(reviewed ? 'A win estimate needs every pick to match one unique event on the current odds board.' : 'Confirm the complete slip to check for a match on the odds board.');
+    if (board.length && !chance && !related) notes.push(reviewed ? 'A win estimate needs every pick to match one unique event on the current odds board.' : 'Confirm the complete slip to check for a match on the odds board.');
     if (chance) notes.push('Estimated chance uses margin-adjusted board prices and assumes independent outcomes. Prices can change.');
     if (gross>1e9) notes.push('The optimizer supports target returns up to $1 billion.');
     notes.push('Break-even is the win rate needed to cover the stake. Returns include the stake and assume no voids.');
@@ -246,8 +248,12 @@ function mount(root, opts) {
       msg.hidden=!msg.textContent;
       msg.className=invalid?'alert':m?'positive':'';
     });
-    const source=opts.getSource?.();
-    find('#slip-note').innerHTML=(source ? `<strong>Odds board · ${esc(source)}</strong> ` : '')+esc(notes.join(' '));
+    const source=board.length && opts.getSource?.();
+    const empty = !override && !review && !rows.some(r => clean(r.name) || clean(r.price));
+    const intro = !board.length
+      ? '<div class="slip-connect"><span>Load odds to match your picks and estimate their chances. You can calculate returns without a connection.</span><button type="button" class="secondary" data-action="data">Load odds</button></div>'
+      : source ? `<strong>Odds board · ${esc(source)}</strong>` : '';
+    find('#slip-note').innerHTML = intro + (empty ? '' : esc(notes.join(' ')));
     find('[data-slip=compare]').disabled = busy || !gross || gross>1e9;
     find('[data-slip=draft]').disabled = busy || !amount || !chance || !rows.length || rows.length>12;
     return result;

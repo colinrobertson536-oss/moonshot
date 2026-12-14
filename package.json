@@ -1,7 +1,7 @@
 {
   "name": "moonshot",
   "productName": "Moonshot",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Multi-sport parlay comparison and paper tracking",
   "main": "desktop/main.cjs",

@@ -6,7 +6,7 @@ const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const num = x => x.toLocaleString('en-US',{ maximumFractionDigits:0 });
 const money = x => Math.abs(x)>1e10?'$'+x.toExponential(3):x.toLocaleString('en-US',{style:'currency',currency:'USD'});
-const pct = p => p<1e-7?(100*p).toExponential(3)+'%':Number((100*p).toPrecision(4))+'%';
+const pct = p => MoonPricing.percent(p);
 const date = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const fold = s => String(s).trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/\s+/g,' ');
 const button = (key,name,symbol='',cls='secondary',extra='') =>
@@ -58,8 +58,21 @@ const source = () => String(opts.getSource?.() || 'Current board');
 function again() {
   if(!root) return;
   const raw=opts.getEvents()||[];
+  by('.draft-connect').hidden=raw.length>0;
+  by('.draft-loaded').hidden=!raw.length;
+  if(!raw.length){
+    // A refresh can briefly empty the board. Retain pick identities for
+    // reconciliation when prices return, but never offer a stale quote.
+    selected=reconcile(selected,[]);
+    ticket=null; items=[]; allowed=[];
+    for(const part of ['.draft-grid','.draft-content','.draft-overview','.draft-filters','.draft-description','.draft-count']){
+      by(part).replaceChildren();
+    }
+    error('');
+    return;
+  }
   allowed=opts.getBooks?.()??Array.from(new Set(raw.flatMap(e=>Object.keys(e.odds))));
-  const includePast=/demo|import|histor|snapshot|sample/i.test(source());
+  const includePast=/import|histor|snapshot/i.test(source());
   const current=raw.filter(e=>includePast || Date.parse(e.start)>Date.now());
   selected=reconcile(selected,current);
   items=current.map(event=>{
@@ -91,7 +104,7 @@ function card(item,index) {
     const book=best[i],market=MoonPricing.side(e,i),line=e.odds[book][i];
     const chosen=selected.some(r=>r.event===e&&r.index===i);
     return `<button class="draft-option" type="button" data-draft="choose" data-pos="${index}" data-side="${i}" aria-pressed="${chosen}">
-      <span class="draft-team">${esc(name)}<span class="draft-caption"><em class="${market.favorite?'favorite-label':''}">${market.label}</em> · ${(market.probability*100).toFixed(1)}% est.</span></span>
+      <span class="draft-team">${esc(name)}<span class="draft-caption"><em class="${market.favorite?'favorite-label':''}">${market.label}</em> · ${market.probability<.001?pct(market.probability):(market.probability*100).toFixed(1)+'%'} est.</span></span>
       <span class="draft-pay"><b>${price(line)}</b> <small>${esc(book)}</small>
       <span class="draft-caption" data-profit="${line}"></span></span>${icon(chosen?'check':'plus')}</button>`;
   }).join('');
@@ -248,15 +261,34 @@ async function action(ev) {
     }
   }catch(err){error(err.message);}
 }
+function connection() {
+  return `<section class="draft-connect panel" aria-labelledby="draft-intro" hidden>
+    <div class="hero">
+      <div class="eyebrow">${icon('radio')} Odds board</div>
+      <h1 id="draft-intro">Compare odds across sportsbooks</h1>
+      <p>Build a ticket across sports. Connect with your key from The Odds API or import a saved odds file in JSON format.</p>
+      <button type="button" class="primary" data-action="data">Load odds ${icon('arrow-right')}</button>
+    </div>
+    <div class="draft-shortcuts">
+      <button type="button" data-action="room">${icon('orbit')}
+        <span>Join room<small>Use an invite code to see your group’s odds.</small></span>${icon('chevron-right')}
+      </button>
+      <button type="button" data-action="page" data-idx="slip">${icon('scan-line')}
+        <span>Read a slip<small>Check a screenshot on this device.</small></span>${icon('chevron-right')}
+      </button>
+    </div>
+  </section>`;
+}
 function mount(element,options) {
   opts=options;
   if(root===element){again();return;}
   root=element;
   stake=defaultStake();
-  root.innerHTML=`<div class="heading"><div><h1>Odds board</h1>
+  root.innerHTML=`${connection()}<div class="draft-loaded" hidden>
+    <div class="heading"><div><h1>Odds board</h1>
     <p class="muted draft-description"></p></div>${button('refresh','Refresh','rotate-ccw')}</div>
     <div class="draft-filters" role="group" aria-label="Sports"></div>
-    <div class="draft-guide"><strong>Favorite</strong> = highest market estimate. Profit shows what one pick earns if it wins at your stake. <details><summary>How +/− works</summary><p>At +150 a $30 win earns $45 profit. At −150 it earns $20. You also get your $30 back. Each book can have a different favorite. On a three-way market even the favorite can be below 50%.</p></details></div>
+    <div class="draft-guide"><strong>Favorite</strong> = highest market estimate. Profit shows what one pick earns if it wins at your stake. <details><summary>How +/− works</summary><p>Positive odds show the profit on a $100 stake. Negative odds show the stake needed to earn $100 in profit. Each book can have a different favorite. On a three-way market even the favorite can be below 50%.</p></details></div>
     <div class="draft-error note alert" role="status" hidden></div>
     <div class="draft-layout"><div class="draft-main">
       <div class="between wrap draft-controls"><label class="draft-search">${icon('search')}<input type="search" placeholder="Team, league or book" aria-label="Find events" maxlength="120"></label>
@@ -270,7 +302,7 @@ function mount(element,options) {
       <label class="draft-stake">Stake<span class="control"><span>$</span>
       <input id="draft-stake" type="number" required min=".01" max="1000000" step=".01"></span></label></div>
       <div class="draft-overview" aria-live="polite"></div><div class="draft-content section"></div>
-    </aside>${button('top','Back to games','','secondary draft-back')} </div>`;
+    </aside>${button('top','Back to games','','secondary draft-back')} </div></div>`;
   root.addEventListener('click',action);
   by('#draft-stake').addEventListener('input',ev=>{stake=ev.target.value;renderTicket();updateProfit();});
   by('.draft-search input').addEventListener('input',ev=>{query=ev.target.value;limit=36;renderCards();});

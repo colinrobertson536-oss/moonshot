@@ -5,12 +5,29 @@ const test = require('node:test');
 const { PNG } = require('pngjs');
 const buildOCR = require('../scripts/ocr.cjs');
 
-// Synthetic 1-bit PNG reading "Seattle Arc +230". No fonts, browser, network
-// or user files are needed by the test runner.
-const fixture = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAZoAAAA8AQMAAABl+u5nAAAABlBMVEUAAAD///+l2Z/dAAAACXBIWXMAAAsTAAALEwEAmpwYAAAB2UlEQVRIie3UvYrcMBAHcJk9cHOcki7VTh4jxbKTBzOrPVw41eoR8hopHVS4yUPIuLhWJkVUCP2DvPaRBWvhrknjKYyN+OljPCOBt0crNjTFlog5tkT8n0SU70D+dTWdHvXyFXY4w9E6skKl16i+3yIvINiW66j3PE2s6BY5d9qTMevIxBv0cRnrQ8XUDeuoi7SCPIZwUFKPGYR/Ufy0IBMPSt9BjuPOPZbaMeIX/OLnhF4iQ8ssQiu9cI87bWVC3/ZCwQORISmDfgJ16b6mlZ5LhEqdDx84oaBA5NeRZUgz+EqR1iah+sdpRoFzyO1AwxASoh6h4sZHgk87tCqHgog0vlzRCB+5GcFRFHCw2ZVwPvKIW4SEesTsmeD2ooCtFF3S9JGmf+MVDCCzKO5FEcSCxIyABmiyCE+icA+v6Fo6HlECXQ5pXBg2nenCqVEWFCih8Q4yCxpwrTcPr8JdRH+6a/Z+w6DRIwgeDh5drmAbEPXdVBE0okOn3YR6+HyVm0hyuCLZo4PRfmrLAYFlrgntZ25qYytZ6tqgwaDDIaFWHPPt7oRqS/twkjvdltDodZiumlYc8xdLKGDJPXFZaycnhOI6xmfl5Dp6c2xoji0Rc2yJmON9ifgL7Nonx1U/uvEAAAAASUVORK5CYII=',
-  'base64'
-);
+// Render a few 5-by-7 glyphs locally, without a screenshot, font or network.
+function testPNG() {
+  const glyphs = {
+    T: [31,4,4,4,4,4,4], E: [31,16,16,30,16,16,31], S: [15,16,16,14,1,1,30],
+    '+': [0,4,4,31,4,4,0], 1: [4,12,4,4,4,4,14],
+    5: [31,16,16,30,1,1,30], 0: [14,17,17,17,17,17,14]
+  };
+  const image = new PNG({width: 280, height: 60});
+  image.data.fill(255);
+  Array.from('TEST +150').forEach((char, j) => {
+    (glyphs[char] || []).forEach((row, y) => {
+      for (let x = 0; x < 5; x++) {
+        if (!(row & (16 >> x))) continue;
+        for (let dy = 0; dy < 5; dy++) for (let dx = 0; dx < 5; dx++) {
+          const col = 10 + j * 29 + x * 5 + dx;
+          const at = 4 * ((12 + y * 5 + dy) * image.width + col);
+          image.data.fill(0, at, at + 3);
+        }
+      }
+    });
+  });
+  return PNG.sync.write(image);
+}
 
 // Supply Canvas and Worker interfaces while running the actual bundled WASM
 // and trained data. String compilation is forbidden in the worker context.
@@ -60,13 +77,14 @@ function harness() {
 
 test('local LSTM recognizes light and dark screenshots and releases worker resources', async () => {
   const { read, state } = harness();
-  const inverted = PNG.sync.read(fixture);
+  const original = testPNG();
+  const inverted = PNG.sync.read(original);
   for (let i = 0; i < inverted.data.length; i++) if (i % 4 !== 3) inverted.data[i] = 255 - inverted.data[i];
-  for (const data of [fixture, PNG.sync.write(inverted)]) {
+  for (const data of [original, PNG.sync.write(inverted)]) {
     const progress = [];
     const result = read(new Blob([data]), value => progress.push(value));
-    await assert.rejects(read(new Blob([fixture])), /current screenshot/);
-    assert.match(await result, /Seattle Arc \+230/i);
+    await assert.rejects(read(new Blob([original])), /current screenshot/);
+    assert.match(await result, /TEST \+150/i);
     assert.equal(progress[0], 0);
     assert.equal(progress.at(-1), 100);
     assert.ok(progress.every((p, i) => !i || p > progress[i - 1]));
@@ -78,7 +96,7 @@ test('local LSTM recognizes light and dark screenshots and releases worker resou
 test('invalid input and oversized dimensions fail before image decode', async () => {
   const { read, state } = harness();
   await assert.rejects(read(new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'])), /PNG/);
-  const large = Buffer.from(fixture);
+  const large = testPNG();
   large.writeUInt32BE(10000, 16);
   large.writeUInt32BE(10000, 20);
   await assert.rejects(read(new Blob([large])), /24 megapixels/);

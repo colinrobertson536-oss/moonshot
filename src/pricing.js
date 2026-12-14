@@ -132,7 +132,7 @@
           for (const choice of row.choices) {
             const next = multiplier * prices[choice.index];
             const chance = probability * choice.probability;
-            if (next > 11 || (best && chance < best.probability)) continue;
+            if (next > 11 || chance < .01 || (best && chance < best.probability)) continue;
             picks.push(choice);
             if (next >= 9 && picks.length >= 2) {
               const candidate = price(picks, stake, allowed);
@@ -163,6 +163,7 @@
       if (!names.length) continue;
       ids.add(event.id);
       for (const choice of row.choices) {
+        if (choice.probability < .01) continue;
         const ticket = single(choice, stake, allowed);
         if (better(ticket, best)) best = ticket;
         if (ticket.qualifies && better(ticket, qualified)) qualified = ticket;
@@ -232,7 +233,20 @@
     return best;
   }
 
-  globalThis.MoonPricing = Object.freeze({ quote, suggestions, scenarios, hedge, side });
+  // Keep long-shot probabilities readable without rounding a positive chance to zero.
+  const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumSignificantDigits:3});
+  function percent(p){
+    if(!Number.isFinite(p)||p<0||p>1)return '—';
+    if(p===0)return '0%';
+    if(p<0.0001){
+      const count=1/p;
+      if(count>1e15)return 'Under 1 in a quadrillion';
+      return '≈ 1 in '+compact.format(count);
+    }
+    if(p>0.9999&&p<1)return '>99.99%';
+    return Number((p*100).toPrecision(4))+'%';
+  }
+  globalThis.MoonPricing = Object.freeze({ quote, suggestions, scenarios, hedge, side, percent });
 })();
 
 function sideTag(event,index){

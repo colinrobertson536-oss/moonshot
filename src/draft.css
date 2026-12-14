@@ -1,3 +1,25 @@
+.draft-connect{margin-top:clamp(20px,4vw,48px);overflow:hidden}
+.draft-connect .hero{gap:16px;justify-items:start;padding:clamp(30px,5vw,68px);background-size:auto,auto clamp(270px,36vw,510px),auto;background-position:center,right max(-3vw,-48px) top 12%,center}
+.draft-connect .eyebrow{display:flex;gap:8px;align-items:center;color:var(--acid)}
+.draft-connect h1{max-width:16ch;line-height:1.06;font-size:clamp(32px,4.3vw,56px)}
+.draft-connect p{max-width:min(48ch,48%);font-size:15px;line-height:1.6;color:#c3ccca}
+.draft-connect .primary{padding:13px 19px;gap:18px;margin-top:8px;font-size:14px}
+.draft-shortcuts{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.draft-shortcuts button{border-radius:0;justify-content:start;text-align:left;gap:16px;padding:26px clamp(20px,3vw,40px);font-size:16px;font-weight:620}
+.draft-shortcuts button+button{border-left-color:var(--line)}
+.draft-shortcuts button:focus-visible{outline-offset:-4px}
+.draft-shortcuts .icon:first-child{height:25px;width:25px;color:var(--mint)}
+.draft-shortcuts .icon:last-child{margin-left:auto;color:var(--dim)}
+.draft-shortcuts small{display:block;color:var(--dim);margin-top:4px;font-size:13px;font-weight:420}
+@media(max-width:740px){
+ .draft-connect .hero{background-size:auto,auto min(28vw,172px),auto;background-position:center,right -10vw top -4vw,center;padding:28px 22px;gap:13px}
+ .draft-connect h1{max-width:14ch;line-height:1.12;font-size:clamp(24px,5.8vw,34px)}
+ .draft-connect p{max-width:44ch;font-size:14px}
+ .draft-shortcuts{grid-template-columns:1fr}
+ .draft-shortcuts button{padding:18px 20px;font-size:15px;gap:13px}
+ .draft-shortcuts button+button{border-left-color:transparent;border-top-color:var(--line)}
+ .draft-shortcuts small{font-size:12px}
+}
 .draft-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,32%);align-items:start;gap:20px}
 .draft-main,.draft-aside{min-width:0}
 .draft-filters{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 18px;border-bottom:1px solid var(--line);padding-bottom:16px}

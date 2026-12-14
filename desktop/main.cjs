@@ -44,7 +44,8 @@ function openWindow() {
           "['load','save','clear'].every(op => typeof window.moonKey?.[op] === 'function') && " +
           "typeof window.Peer === 'function' && typeof window.MoonRooms.create === 'function' && " +
           "typeof window.RoomCodec.derive === 'function' && Boolean(document.getElementById('room')) && " +
-          "Boolean(document.querySelector('#ranks .rank[aria-pressed=true]'))"
+          "Boolean(document.querySelector('#board .draft-connect:not([hidden]) [data-action=data]')) && " +
+          "!document.querySelector('#ranks .rank, .draft-game')"
         );
         if (ready) return app.exit(0);
         await new Promise(resolve => setTimeout(resolve, 200));
