@@ -49,6 +49,17 @@ test('no automatic retry after a catalog or pricing failure', async () => {
   }
 });
 
+test('an MMA-only board can show why scheduled bouts have no eligible quotes', async () => {
+  const mmaCoverage = {rows:[],failed:false};
+  const provider = {catalog:async()=>[catalog[1]],live:async()=>({events:[],warnings:['No prices'],mmaCoverage})};
+  const board = await load('test',settings,{provider});
+  assert.deepEqual(board.events,[]);
+  assert.deepEqual(board.active,['mma_mixed_martial_arts']);
+  assert.equal(board.mmaCoverage,mmaCoverage);
+  mmaCoverage.failed = true;
+  await assert.rejects(load('test',settings,{provider}),/No prices/);
+});
+
 test('switching sources discards delayed catalog and odds responses', async () => {
   for(const phase of ['catalog','live']){
     const controller = new AbortController();

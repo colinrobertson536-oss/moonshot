@@ -58,14 +58,19 @@ const source = () => String(opts.getSource?.() || 'Current board');
 function again() {
   if(!root) return;
   const raw=opts.getEvents()||[];
-  by('.draft-connect').hidden=raw.length>0;
-  by('.draft-loaded').hidden=!raw.length;
-  if(!raw.length){
+  const schedule=MoonSchedule.cardAvailable();
+  const hasLiveCard=!raw.length&&schedule&&opts.getFightBoard?.()?.autoDisplay;
+  if(hasLiveCard&&categoryName==='all')categoryName='mma';
+  const view=raw.length>0||categoryName==='mma'&&schedule;
+  by('.draft-connect').hidden=view;
+  by('.draft-connect [data-draft=openCard]').hidden=!schedule;
+  by('.draft-loaded').hidden=!view;
+  if(!view){
     // A refresh can briefly empty the board. Retain pick identities for
     // reconciliation when prices return, but never offer a stale quote.
     selected=reconcile(selected,[]);
     ticket=null; items=[]; allowed=[];
-    for(const part of ['.draft-grid','.draft-content','.draft-overview','.draft-filters','.draft-description','.draft-count']){
+    for(const part of ['.draft-grid','.draft-content','.draft-overview','.draft-filters','.draft-description','.draft-count','.draft-ufc']){
       by(part).replaceChildren();
     }
     error('');
@@ -80,18 +85,19 @@ function again() {
     const best=event.outcomes.map((_,i)=>books.reduce((winner,b)=>
       winner==null || event.odds[b][i]>event.odds[winner][i]?b:winner,null));
     return {event,books,best,kind:category(event),fingerprint:fingerprint(event),
-      search:fold([event.league,event.sport,event.title,...event.outcomes,...books].join(' '))};
+      search:fold([event.league,event.sport,event.title,...event.outcomes,...books,MoonSchedule.dallas(event)?'ufc dallas jan 16 january 2027':''].join(' '))};
   }).filter(row=>row.books.length).sort((a,b)=>Number(!!b.kind)-Number(!!a.kind)||Date.parse(a.event.start)-Date.parse(b.event.start));
   const sports=[...new Set(items.map(i=>i.event.sport))].sort();
   if(categoryName.startsWith('sport:')&&!sports.includes(categoryName.slice(6))) categoryName='all';
-  by('.draft-description').textContent=source()+' · '+items.length+' events · '+allowed.length+' books · Local start times';
+  by('.draft-description').textContent=source()+' · '+items.length+' priced events · '+allowed.length+' books · Local start times';
+  by('[data-draft=refresh]').hidden=!raw.length&&!hasLiveCard;
   by('.draft-filters').innerHTML=primary.map(([key,label])=>{
     const count=items.filter(row=>key==='all'||row.kind===key).length;
     return button('tab',label+' <span>'+count+'</span>','','draft-tab',
       `data-cat="${key}" aria-pressed="${categoryName===key}"`);
   }).join('')+`<select aria-label="Filter by sport" class="draft-sports ${categoryName.startsWith('sport:')?'active':''}"><option value="all">More sports</option>${sports.map(s=>{
     const id='sport:'+s;return `<option value="${esc(id)}" ${id===categoryName?'selected':''}>${esc(s)}</option>`;
-  }).join('')}</select>`;
+  }).join('')}</select>`+(schedule&&categoryName!=='mma'?button('openCard','UFC Dallas · Jan 16','chevron-right','secondary ufc-link'):'');
   by('.draft-search input').value=query;
   by('#draft-stake').value=stake;
   renderCards();
@@ -126,15 +132,63 @@ function priceTable(el) {
     `<tr><td>${esc(b)}</td>${e.odds[b].map((x,i)=>`<td class="${x===e.odds[best[i]][i]?'positive':''}">${price(x)}${x===Math.min(...e.odds[b])&&new Set(e.odds[b]).size>1?'<span class="book-favorite">Favorite</span>':''}</td>`).join('')}</tr>`
   ).join('')}</tbody></table>`;
 }
+const statuses={
+  absent:'Awaiting odds',stale:'Price over 6h old',incomplete:'Incomplete line',
+  unsupported:'Unsupported book',filtered:'Book filtered out',threeway:'Three-way only',
+  conflict:'Check date or pairing',started:'Already started'
+};
+function renderLineup(terms){
+  const section=by('.draft-ufc'), shown=new Set();
+  section.replaceChildren();
+  if(categoryName!=='mma'&&!(categoryName==='all'&&query.trim()))return shown;
+  const board=opts.getFightBoard?.();
+  if(!board)return shown;
+  const {rows,priced,note,filtered,canLoad}=board;
+  const prices=[],waiting=[];
+  for(const {names,state,event} of rows){
+    const index=event?items.findIndex(item=>item.event===event):-1;
+    const lookup=fold(['UFC Dallas MMA Fight Night Jan 16 January 2027',names.join(' vs '),items[index]?.search||''].join(' '));
+    if(!terms.every(q=>lookup.includes(q)))continue;
+    if(index>=0){
+      prices.push(card(items[index],index));
+      shown.add(event);
+    }else{
+      waiting.push(`<li class="ufc-pending"><span>${esc(names[0])} <em>vs</em> ${esc(names[1])}</span><small>${esc(statuses[state]||'Awaiting odds')}</small></li>`);
+    }
+  }
+  if(!prices.length&&!waiting.length)return shown;
+  const action=filtered?'<button type="button" class="secondary" data-action="filters">Books &amp; odds</button>':
+    canLoad?'<button type="button" class="secondary" data-action="data">Odds source</button>':'';
+  section.innerHTML=`<section class="ufc-lineup panel" aria-label="UFC Dallas fight card">
+    <div class="ufc-header">
+      <div><div class="eyebrow">UFC Fight Night · Dallas</div>
+        <h2>Rodriguez vs Garcia</h2>
+        <small>Sat, Jan 16, 2027 · Prelims 5 PM ET · Main card 8 PM ET</small>
+      </div>
+      <strong class="ufc-tally">${priced} of ${rows.length} priced</strong>
+    </div>
+    <div class="ufc-note"><span>${esc(note)}</span>${action}</div>
+    ${prices.length?'<div class="ufc-priced">'+prices.join('')+'</div>':''}
+    ${waiting.length?'<ul class="ufc-schedule">'+waiting.join('')+'</ul>':''}
+    <small class="ufc-source">Lineup from UFC.com · Checked Dec 13, 2026 · Bouts can change</small>
+  </section>`;
+  return shown;
+}
 function renderCards() {
   const matches=[];
   const q=fold(query).split(/\s+/);
+  const featured=renderLineup(q);
+  const lineup=!!by('.ufc-lineup');
   items.forEach((row,index)=>{
+    if(featured.has(row.event))return;
     if(categoryName!=='all'&&categoryName!==row.kind&&categoryName!=='sport:'+row.event.sport)return;
     if(q.every(term=>row.search.includes(term)))matches.push(index);
   });
-  by('.draft-count').textContent=`${matches.length} ${matches.length===1?'event':'events'} · Best price per pick`;
-  by('.draft-grid').innerHTML=matches.length?matches.slice(0,limit).map(i=>card(items[i],i)).join(''):
+  const n=matches.length+featured.size;
+  by('.draft-count').textContent=`${n} priced ${n===1?'event':'events'} · Best price per pick`;
+  by('.other-events').hidden=!lineup||!matches.length;
+  by('.other-events').textContent=categoryName==='mma'?'Other MMA markets':'Other matching events';
+  by('.draft-grid').innerHTML=matches.length?matches.slice(0,limit).map(i=>card(items[i],i)).join(''):lineup?'':
     `<div class="panel empty">${icon('search')}<h2>No matching events</h2>
       <p class="muted">${categoryName==='mma'?'MMA coverage can include several promotions. ':''}Check your loaded leagues and search terms.</p>
       ${button('all','Show all events')}</div>`;
@@ -211,8 +265,15 @@ function renderTicket() {
   content.innerHTML=`<div class="draft-picklist">${picks}</div>${actions}`;
 }
 function reset() {
-  pending=null; selected=[];openCards.clear(); query='';categoryName='all';limit=36;stake=defaultStake();
+  const stayOnCard=categoryName==='mma'&&MoonSchedule.cardAvailable()&&by('.ufc-lineup');
+  pending=null; selected=[];openCards.clear(); query='';categoryName=stayOnCard?'mma':'all';limit=36;stake=defaultStake();
   if(root){error('');again();}
+}
+function openCard(){
+  if(!MoonSchedule.cardAvailable())return;
+  categoryName='mma';query='';limit=36;
+  again();
+  by('.draft-controls').scrollIntoView({block:'nearest'});
 }
 function set(legs,amount) {
   if(!root){pending={legs,amount};return;}
@@ -236,6 +297,7 @@ async function action(ev) {
       again();error('The board changed. Check your picks and prices before continuing.');return;
     }
     switch(target.dataset.draft) {
+      case 'openCard':openCard();break;
       case 'all':categoryName='all';query='';limit=36;again();break;
       case 'tab':categoryName=target.dataset.cat;limit=36;again();break;
       case 'more':limit+=36;renderCards();break;
@@ -278,7 +340,8 @@ function connection() {
       <div class="eyebrow">${icon('radio')} Odds board</div>
       <h1 id="draft-intro">Compare odds across sportsbooks</h1>
       <p>Build a ticket across sports. Connect with your key from The Odds API or import a saved odds file in JSON format.</p>
-      <button type="button" class="primary" data-action="data">Load odds ${icon('arrow-right')}</button>
+      <div class="inline"><button type="button" class="primary" data-action="data">Load odds ${icon('arrow-right')}</button>
+      ${button('openCard','UFC Dallas · Jan 16','chevron-right','secondary ufc-link')}</div>
     </div>
     <div class="draft-shortcuts">
       <button type="button" data-action="room">${icon('orbit')}
@@ -302,8 +365,10 @@ function mount(element,options) {
     <div class="draft-guide"><strong>Favorite</strong> = highest market estimate. Profit shows what one pick earns if it wins at your stake. <details><summary>How +/− works</summary><p>Positive odds show the profit on a $100 stake. Negative odds show the stake needed to earn $100 in profit. Each book can have a different favorite. On a three-way market even the favorite can be below 50%.</p></details></div>
     <div class="draft-error note alert" role="status" hidden></div>
     <div class="draft-layout"><div class="draft-main">
-      <div class="between wrap draft-controls"><label class="draft-search">${icon('search')}<input type="search" placeholder="Team, league or book" aria-label="Find events" maxlength="120"></label>
+      <div class="between wrap draft-controls"><label class="draft-search">${icon('search')}<input type="search" placeholder="Fighter, team, league or book" aria-label="Find events" maxlength="120"></label>
       <small class="draft-count" aria-live="polite"></small></div>
+      <div class="draft-ufc"></div>
+      <h3 class="other-events" hidden></h3>
       <div class="draft-grid"></div>
       ${button('more','Show more events','chevron-down','secondary draft-load','hidden')}
       ${button('jump','View ticket','','primary draft-jump','hidden')}
@@ -327,5 +392,5 @@ function mount(element,options) {
   },true);
   if(pending){const data=pending;pending=null;set(data.legs,data.amount);}else again();
 }
-globalThis.MoonDraft=Object.freeze({mount,refresh:again,clear:reset,set});
+globalThis.MoonDraft=Object.freeze({mount,refresh:again,clear:reset,set,openCard});
 })();

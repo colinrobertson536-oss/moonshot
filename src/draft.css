@@ -66,6 +66,36 @@
 .draft-game details[open] .icon{transform:rotate(180deg)}
 .draft-game th,.draft-game td{font-size:12px;padding:9px 4px}
 .draft-load{margin:16px auto 0;display:flex}
+.draft-connect .hero .inline{margin-top:8px}
+.draft-connect .hero .primary{margin-top:0}
+.ufc-link{color:var(--mint);background:#1c2929;border-color:#345347;gap:5px}
+.ufc-link .icon{width:14px;order:1}
+.ufc-lineup{overflow:hidden}
+.ufc-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:19px 20px;background:linear-gradient(115deg,#1c2926,#18231c)}
+.ufc-header .eyebrow{color:var(--acid)}
+.ufc-header h2{font-size:23px;margin:5px 0}
+.ufc-header small{color:#bdcbc5}
+.ufc-tally{font-size:13px;font-weight:590;color:var(--mint);border:1px solid #37574c;padding:7px 11px;border-radius:8px}
+.ufc-note{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:11px 20px;background:#131c1a;color:#c7dbd2;font-size:13px;line-height:1.55}
+.ufc-note span{flex:1 1 280px}
+.ufc-note button{padding:7px 11px}
+.ufc-priced{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));padding:14px}
+.ufc-priced .draft-game{background:#151a1c;border-color:#335044}
+.ufc-schedule{list-style:none;margin:0;padding:0 20px}
+.ufc-pending{display:flex;gap:9px;align-items:center;justify-content:space-between;padding:13px 0;font-weight:540;line-height:1.45;font-size:14px}
+.ufc-pending+.ufc-pending{border-top:1px solid var(--line)}
+.ufc-pending em{color:#95a098;font-size:12px;font-style:normal;margin:0 6px}
+.ufc-pending small{font-weight:480;color:#afb6c0;flex-shrink:0}
+.ufc-source{display:block;padding:13px 20px;background:#14161a;font-size:11px}
+.other-events{margin:24px 0 14px}
+@media(max-width:620px){
+ .ufc-header,.ufc-note,.ufc-schedule,.ufc-source{padding-inline:14px}
+ .ufc-priced{padding:7px}
+ .ufc-pending{align-items:flex-start;flex-direction:column;gap:2px;padding:10px 0;font-size:13px}
+ .ufc-pending em{margin:0 1px}
+ .ufc-pending small{font-size:11px}
+ .ufc-header h2{font-size:21px}
+}
 .draft-aside{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#53595d transparent}
 .draft-aside .section{padding:16px 18px}
 .draft-aside .hero{padding:16px 18px;background-size:auto,auto 126px,auto}

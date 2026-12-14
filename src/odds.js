@@ -3,6 +3,7 @@
   'use strict';
 
   const base = 'https://api.the-odds-api.com/v4/sports/';
+  const mmaKey = 'mma_mixed_martial_arts';
   const keyPattern = /^[a-z0-9][a-z0-9_]{0,119}$/i;
   const labels = {
     americanfootball: 'American Football', aussierules: 'Aussie Rules',
@@ -31,20 +32,47 @@
     return Date.parse(clean(value));
   }
 
-  function moneyline(book, home, away, format, minUpdate) {
-    const key = clean(book?.key);
-    const name = clean(book?.title) || key;
-    if (!name || name.length > 100 || Object.hasOwn(Object.prototype, name) ||
-        /^(?:betfair_ex_|matchbook$|smarkets$|polymarket|kalshi$|novig$|betopenly$|prophetx$|limitless$)/.test(key)) return;
-    const market = list(book?.markets).find(m => m?.key === 'h2h');
+  // Match complete fighter names only. Reject collisions after normalization
+  // rather than assigning a quote by position, initials or surname.
+  const fighterName = value => clean(value).toLowerCase().normalize('NFD')
+    .replace(/\p{M}/gu, '').replace(/ı/g, 'i').replace(/\s+/g, ' ')
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[‐‑–]/g, '-');
+
+  function marketPrices(market, home, away, format, mma) {
     const selections = list(market?.outcomes);
     if (selections.length !== 2 && selections.length !== 3) return;
-    const updated = time(market.last_update ?? book.last_update);
-    if (minUpdate && Number.isFinite(updated) && updated < minUpdate) return;
-    const byName = new Map(selections.map(o => [clean(o?.name), o?.price]));
+    const normalize = mma ? fighterName : clean;
+    const byName = new Map(selections.map(o => [normalize(o?.name), o?.price]));
     const order = selections.length === 3 ? [home, away, 'Draw'] : [home, away];
-    const prices = asDecimal(order.map(n => byName.get(n)), format);
-    if (prices) return { name, prices, key: key || name };
+    const names = order.map(normalize);
+    if (mma && (byName.size !== names.length || new Set(names).size !== names.length ||
+        names.slice(0, 2).some(n => !n || n === 'draw'))) return;
+    return asDecimal(names.map(n => byName.get(n)), format);
+  }
+
+  function moneyline(book, home, away, format, minUpdate, mma) {
+    const key = clean(book?.key);
+    const name = clean(book?.title) || key;
+    if (!name || name.length > 100 || Object.hasOwn(Object.prototype, name)) return {state: 'incomplete'};
+    if (/^(?:betfair_ex_|matchbook$|smarkets$|polymarket|kalshi$|novig$|betopenly$|prophetx$|limitless$)/.test(key)) {
+      return {state: 'unsupported'};
+    }
+    const markets = list(book?.markets).filter(m => m?.key === 'h2h');
+    if (!markets.length && list(book?.markets).length) return {state: 'unsupported'};
+    let fallback = {state: 'incomplete'};
+    for (const market of mma ? markets : markets.slice(0, 1)) {
+      const prices = marketPrices(market, home, away, format, mma);
+      if (!prices) continue;
+      const updated = time(market.last_update ?? book.last_update);
+      if (minUpdate && Number.isFinite(updated) && updated < minUpdate) {
+        if (!fallback.prices) fallback.state = 'stale';
+        continue;
+      }
+      const quote = {name, prices, key: key || name};
+      if (prices.length === 2) return quote;
+      fallback = quote;
+    }
+    return fallback;
   }
 
   function parse(raw, { oddsFormat = 'auto', upcomingOnly = false } = {}) {
@@ -55,7 +83,10 @@
     const rows = raw?.data ?? raw;
     if (!Array.isArray(rows)) throw new Error('Expected an event array from The Odds API or its historical data envelope.');
     if (!['auto', 'decimal', 'american'].includes(oddsFormat)) throw new Error('Choose American or decimal odds.');
+    return parseRows(rows, oddsFormat, upcomingOnly);
+  }
 
+  function parseRows(rows, oddsFormat, upcomingOnly, coverage) {
     const now = Date.now();
     const events = [];
     const ids = new Set();
@@ -63,18 +94,32 @@
     for (const row of rows) {
       const id = clean(row?.id);
       const sportKey = clean(row?.sport_key);
+      const mma = /^(?:mma|ufc)(?:_|$)/i.test(sportKey);
       const home = clean(row?.home_team), away = clean(row?.away_team);
       const start = time(row?.commence_time);
-      if (!id || ids.has(id) || !keyPattern.test(sportKey) ||
-          !home || !away || home === away || home === 'Draw' || away === 'Draw' ||
+      if (!home || !away || home === away || home === 'Draw' || away === 'Draw' ||
           !Number.isFinite(start) || (upcomingOnly && (start <= now || row.completed))) continue;
+      // Keep coverage separate from the board. A missing or rejected quote
+      // must never produce a selectable event or an estimated price.
+      let entry;
+      if (mma && coverage && !coverage.failed) {
+        entry = {start: new Date(start).toISOString(), outcomes: [home, away], state: 'incomplete'};
+        coverage.rows.push(entry);
+      }
+      if (!id || ids.has(id) || !keyPattern.test(sportKey)) continue;
 
-      const quotes = list(row.bookmakers)
-        .map(b => moneyline(b, home, away, oddsFormat, upcomingOnly ? now - 6 * 3600000 : 0))
-        .filter(Boolean);
-      // A soccer moneyline must include the draw. Elsewhere keep one market
-      // definition per game and never combine 2-way and 3-way probabilities.
-      const draw = sportKey.startsWith('soccer_') || quotes.some(q => q.prices.length === 3);
+      const offers = list(row.bookmakers)
+        .map(b => moneyline(b, home, away, oddsFormat, upcomingOnly ? now - 6 * 3600000 : 0, mma));
+      const quotes = offers.filter(q => q.prices);
+      if (!quotes.length) {
+        if (entry && offers.some(q => q.state === 'stale')) entry.state = 'stale';
+        else if (entry && offers.length && offers.every(q => q.state === 'unsupported')) entry.state = 'unsupported';
+        continue;
+      }
+      // Prefer two-way MMA moneylines when available. Never combine them
+      // with three-way quotes, which have different draw settlement rules.
+      const draw = mma ? !quotes.some(q => q.prices.length === 2) :
+        sportKey.startsWith('soccer_') || quotes.some(q => q.prices.length === 3);
       const outcomes = draw ? [home, away, 'Draw'] : [home, away];
       const odds = {};
       for (const { name, prices, key } of quotes) {
@@ -84,6 +129,7 @@
         if (!Object.hasOwn(odds, uniqueName)) odds[uniqueName] = prices;
       }
       if (!Object.keys(odds).length) continue;
+      if (entry) entry.state = 'priced';
       ids.add(id);
       events.push({
         id, sport: label(sportKey), league: clean(row.sport_title) || sportKey.replaceAll('_', ' '),
@@ -164,11 +210,19 @@
     }
     await Promise.all(Array.from({ length: Math.min(3, leagues.length) }, worker));
     if (signal?.aborted) throw new Error('Odds request cancelled.');
-    if (!batches.length) throw new Error(warnings[0]);
+    const mmaIndex = leagues.indexOf(mmaKey);
+    const mmaCoverage = mmaIndex < 0 ? null : {rows: [], failed: !batches[mmaIndex]};
+    if (!batches.length) {
+      const error = new Error(warnings[0]);
+      if (mmaCoverage) error.mmaCoverage = mmaCoverage;
+      throw error;
+    }
     const rows = batches.flat();
-    const events = parse(rows, { oddsFormat: 'decimal', upcomingOnly: true });
+    const events = parseRows(rows, 'decimal', true, mmaCoverage);
     if (!events.length) warnings.push('No upcoming games with complete moneylines were available for these selections.');
-    return { events, warnings, remaining };
+    const result = { events, warnings, remaining };
+    if (mmaCoverage) result.mmaCoverage = mmaCoverage;
+    return result;
   }
 
   globalThis.MoonOdds = Object.freeze({ parse, catalog, live });

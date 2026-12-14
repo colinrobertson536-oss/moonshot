@@ -49,11 +49,17 @@ Rooms share all loaded markets, even those outside personal filters. Screenshots
 - **Optimizer** ranks tickets by highest return at your chosen stake. Use the 1%–99% minimum estimated hit chance slider or a quick preset. It starts at 50%. Choose singles, parlays or both, then set the leg limit. You can switch to **Best chance** or **Best value** without changing eligibility. **Show more tickets** reveals additional results, up to 1,000 per ranking. Every row is a separate alternative using the full selected stake.
 - **Tracker** saves paper tickets, manually recorded outcomes and local JSON exports. Open and void tickets do not count toward settled net. Saved records do not sync across devices.
 
+### See the upcoming UFC card
+
+In **Builder**, open **UFC / MMA** or **UFC Dallas · Jan 16**. You can also use **View UFC Dallas** from **Optimizer**. The [January 16, 2027 UFC lineup](https://www.ufc.com/event/ufc-fight-night-january-16-2027) is shown separately from other MMA markets. Search for **UFC Dallas** or either fighter on the All sports or MMA board. The listing was checked on December 13, 2026 and can change.
+
+The card counts only matched, eligible two-way quotes. **Awaiting odds** means no usable line for that fight is on the board. A direct feed can also flag an incomplete, old or unsupported market. **Book filtered out** means a price exists outside the current book selection. Use **Refresh** to check for new lines using your usual API allowance. Viewing the lineup itself uses no credits. Only priced fights can be selected or ranked.
+
 ### Mix sports and dates
 
 1. Load the leagues you want from **Odds source** or your room. Then open **Optimizer** and choose sports. **Include every selected sport** requires at least one pick from each on the same ticket at one book. Uncheck it to pool those leagues. The other app tabs keep the full board.
 2. Pick all upcoming events, a rolling 24 hours or seven days, or an inclusive date range in your local time. **All imported dates** can also show past events in a saved file. Future games need posted moneylines. Refresh to see changes.
-3. For the [January 16, 2027 UFC Dallas card](https://www.ufc.com/event/ufc-fight-night-january-16-2027), load MMA and college basketball. **UFC Dallas (Jan 16) + upcoming college hoops** matches listed fighter pairs on that card’s Dallas date with any upcoming college basketball game. Select **Jan 16 · Dallas time** to limit both sports to the same date. The preset uses the lineup published on December 13 and can miss substitutions or name changes. Check the card before relying on it.
+3. Load MMA and college basketball. **UFC Dallas + college hoops** matches listed fighter pairs on that card’s Dallas date with any upcoming college basketball game. Select **Jan 16 · Dallas time** to limit both sports to the same date. Check for substitutions or name changes.
 4. **Closest to $15,000** sorts by distance above or below that total. A result can fall far short. Moving from $30 to a $15,000 gross return takes 500× odds and breaks even at 0.2%. The true likelihood is unknown. Only this ranking offers an optional 0.1% cutoff. Switching rankings restores your regular chance setting.
 
 The maximum suggested return is **$20,000 including the stake**. The optimizer screens the best complete quote for each ticket across selected books. If it exceeds the cap, that ticket drops out. The builder and slip reader show full amounts and flag tickets above the cap so you can adjust the stake. The two-bet calculator shows actual combined amounts. Large slates may use approximate rankings and miss qualifying tickets.

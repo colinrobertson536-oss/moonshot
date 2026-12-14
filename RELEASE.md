@@ -1,10 +1,12 @@
-**Moonshot 1.3.2** remembers your leagues and sportsbook region on this device. In **Odds source**, keep **Remember key securely on this computer** checked, choose **Load leagues**, select leagues once and click **Get odds**. Users upgrading from an earlier version will need to choose once.
+**Moonshot 1.3.3** shows all 13 announced [UFC Dallas fights](https://www.ufc.com/event/ufc-fight-night-january-16-2027) in **Builder → UFC / MMA**, including fights without prices. Use **View UFC Dallas** from the optimizer or search the board by fighter. The card shows the number of eligible fights and marks missing or filtered lines. Only priced matchups can go on tickets.
+
+The MMA importer handles differences in accent marks and keeps two-way prices when another book offers a draw. League choices, region and startup settings are preserved.
 
 Windows and Mac now load fresh prices once on startup with a saved key. **Select favorites** uses up to four credits per launch with US books. Inactive leagues stay saved and are skipped until they return. Turn off **Load fresh odds when Moonshot opens** to use manual loads. If a request fails, **Try again** retries it. The HTML version retains selections where browser storage is available and keeps your key in memory only.
 
 Load odds or join your room, then open **Optimizer**. Choose sports and keep **Include every selected sport** checked for a pick from each at a single book. The maximum suggested return is $20,000 including the stake.
 
-**UFC Dallas (Jan 16) + upcoming college hoops** matches [listed UFC bouts](https://www.ufc.com/event/ufc-fight-night-january-16-2027) to upcoming college basketball games. For same-day matchups select **Jan 16 · Dallas time**. Both markets must have posted prices. The lineup can change.
+**UFC Dallas + college hoops** matches listed UFC bouts to upcoming college basketball games. For same-day matchups select **Jan 16 · Dallas time**. Both markets must have posted prices. The lineup can change.
 
 **Closest to $15,000** ranks qualifying tickets above or below the goal. A $30 stake needs 500× odds for a $15,000 total return. The break-even rate is 0.2%. The slider still starts at 50%. A separate 0.1% cutoff is available only in this ranking. Large searches may miss results. The builder and slip reader flag tickets above $20,000 and show the stake that would fit.
 

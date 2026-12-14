@@ -13,7 +13,9 @@
 #mix .mix-dates{justify-content:start;align-items:end}
 #mix .mix-dates small{padding-bottom:8px}
 #mix .check,#goalBar .check{display:flex;gap:7px;font-size:13px;align-items:center;cursor:pointer;line-height:1.4}
-#mix #dallasPreset{color:var(--mint);background:#1c2929;border-color:#2d4a44}
+#mix #viewCard{color:var(--mint);background:#1c2929;border-color:#2d4a44}
+#mix #viewCard:hover{background:#233b34}
+#mix #fightActions{gap:8px;justify-content:flex-start}
 #mix .mix-helpers>div:has(>button[hidden]):has(>#mixRequire[hidden]):has(>#cardOnly[hidden]){display:none}
 #mix .mix-helpers:has(#dallasPreset[hidden]):not(:has(label:not([hidden]),button:not([hidden]))){display:none}
 #mix #mixNote{font-size:12px}

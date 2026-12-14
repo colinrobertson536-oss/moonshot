@@ -33,6 +33,7 @@ try {
 } catch {}
 let page='board',mode='payout',selected=0,events=[],kind='None',updated='',warnings=[];
 let books=[],slate={events:[],requiredGroups:[]},lines,settings,decimal=false,lookup,worker,pending=0;
+let mmaCoverage=null;
 // Preferences are for the next load. Only a successful odds fetch can change
 // the leagues and region attached to the current board or a hosted room.
 let prefs=MoonPreferences.read(),opening=null,stored=true,catalogReady=false,mayAutoLoad=false;
@@ -80,8 +81,9 @@ function nav(to){
   if(page==='tracker')tracker();
   summary();window.scrollTo(0,0);
 }
-function load(data,source,alerts=[]){
+function load(data,source,alerts=[],coverage=null){
   stopOpening();
+  mmaCoverage=coverage;
   events=data;kind=source;warnings=alerts;snapshotAt=Date.now();updated=moment(snapshotAt);
   lookup=new Map(events.map(e=>[e.id,e]));books=allBooks();
   MoonDraft.clear();
@@ -136,7 +138,13 @@ function readSettings(limit=100){
     books:books.slice(),limit};
 }
 async function run(limit=100){
-  clearTimeout(searchTimer);slate=mix.read(currentGames(),kind);syncChance();
+  const fights=fightBoard();
+  clearTimeout(searchTimer);slate=mix.read(currentGames(),kind,fights?.rows);syncChance();
+  $('viewCard').hidden=!fights;
+  if(fights){
+    $('viewCard').textContent='View UFC Dallas · '+fights.priced+'/'+fights.rows.length+' priced';
+    if($('verifiedCard').checked&&!fights.priced)$('mixNote').textContent=fights.note;
+  }
   worker?.terminate();const seq=++pending;
   const expanding=limit>100;
   const oldTop=expanding?$('ranks').scrollTop:0;
@@ -157,6 +165,10 @@ async function run(limit=100){
   }
   if(slate.issue||!active().length){
     const reason=slate.issue||'No events match these dates and sports.';
+    if(fights&&!fights.priced&&$('verifiedCard').checked&&slate.missing.includes('mma')){
+      html('prompt',`<div class="panel empty" style="margin-top:20px">${icon('list-filter')}<h2>${esc(reason)}</h2><p class="muted">${esc(fights.note)} Only fights with eligible odds can be combined with other picks.</p><div class="inline">${btn('showCard','View all '+fights.rows.length+' fights','ticket','primary')}${btn('clearMix','Clear sport and date filters')}</div></div>`);
+      return;
+    }
     html('prompt','<div class="panel empty" style="margin-top:20px">'+icon('list-filter')+'<h2>'+esc(reason)+'</h2><p class="muted">Check the selected dates and loaded leagues. Refresh when books publish new lines.</p><div class="inline">'+btn('clearMix','Clear sport and date filters')+btn('data',hosted||rooms.status()?'Room details':'Odds source','radio','primary')+'</div></div>');
     return;
   }
@@ -238,7 +250,29 @@ function scheduleStart(){
     scheduleStart();refreshPanels();run();
   },Math.min(2147483000,Math.max(50,next-Date.now()+20)));
 }
+// The announced lineup is a separate view. These rows never enter the
+// optimizer, ticket builder's event list, shared prices or saved tickets.
+function fightBoard(){
+  if(!MoonSchedule.cardAvailable())return null;
+  const rows=MoonSchedule.coverage(events,books,mmaCoverage);
+  const priced=rows.filter(r=>r.state==='priced').length;
+  const filtered=rows.some(r=>r.state==='filtered');
+  const shared=!!hosted||received;
+  const requested=!!mmaCoverage||events.some(e=>MoonSchedule.group(e)==='mma');
+  const board=shared?'this shared board':kind==='Import'?'this import':'the selected feed';
+  let note;
+  if(filtered)note='Your sportsbook filters hide some fight prices. Check Books & odds.';
+  else if(priced)note='Only priced fights can be added to a ticket. Refresh as more books post lines.';
+  else if(mmaCoverage?.failed)note='The MMA request failed. Refresh to check for fight prices.';
+  else if(rows.some(r=>r.state!=='absent'))note='No eligible two-way prices for this card. Check the status beside each bout.';
+  else if(!shared&&kind!=='Import'&&!requested)note='Load UFC / MMA in Odds source to check for prices on this card.';
+  else if(mmaCoverage)note='The '+(MoonPreferences.areas[region]||'selected')+' feed returned no matching fights for this card. Try refreshing later.';
+  else note='No prices for this card in '+board+'.';
+  return {rows,priced,note,filtered,autoDisplay:!!mmaCoverage&&!events.length,
+    canLoad:!shared&&!rooms.status()&&kind!=='Import'&&!requested};
+}
 const panelOptions={
+  getFightBoard:fightBoard,
   getEvents:currentGames,getBooks:()=>books,getStake:()=>settings?.stake||30,getSource:description,
   onDraft:openDraft,onCompare:openCompare,getDecimal:()=>decimal,
   onTrack:t=>save(t),onCopy:t=>copy(t),onRefresh:refreshBoard
@@ -259,8 +293,8 @@ async function refreshBoard(){
   try{
     const result=await MoonOdds.live(sessionKey,chosen,region.split(','));
     if(events!==current||received||hosted||rooms.status()||requestedKey!==sessionKey||requestedRegion!==region||requestedLeagues!==chosen)return;
-    if(!result.events.length)throw new Error(result.warnings[0]||'No upcoming prices available.');
-    sync(result.events,'Live',Date.now(),result.warnings);
+    if(!result.events.length&&(!result.mmaCoverage||result.mmaCoverage.failed))throw new Error(result.warnings[0]||'No upcoming prices available.');
+    sync(result.events,'Live',Date.now(),result.warnings,false,result.mmaCoverage);
     notify(result.remaining===null?'Prices refreshed':result.remaining+' provider credits left');
   }finally{refreshing=false;}
 }
@@ -409,8 +443,8 @@ async function loadSaved(){
     chosen=prices.active;region=current.region;
     const notices=prices.warnings.slice();
     if(prices.missing.length)notices.push('Currently inactive · '+leagueList(prices.missing)+'. Still saved for future launches.');
-    sync(prices.events,'Live',Date.now(),notices,true);
-    if(prices.remaining!==null)notify(`Live odds loaded · ${prices.remaining} API credits remaining`);
+    sync(prices.events,'Live',Date.now(),notices,true,prices.mmaCoverage);
+    if(prices.remaining!==null)notify(`${prices.events.length?'Live odds loaded':'No eligible prices'} · ${prices.remaining} API credits remaining`);
   }catch(err){
     if(stillCurrent())openingMessage('Could not load saved odds. '+err.message,true);
   }finally{
@@ -467,7 +501,7 @@ async function request(kind){
   try{
     const result=kind==='catalog'?await MoonOdds.catalog(key):await MoonOdds.live(key,selectedKeys,requestedRegion.split(','));
     if(!$('modal').open||box!==$('picker'))return;
-    if(kind==='live'&&!result.events.length)throw new Error(result.warnings.join(' ')||'No upcoming events found.');
+    if(kind==='live'&&!result.events.length&&(!result.mmaCoverage||result.mmaCoverage.failed))throw new Error(result.warnings.join(' ')||'No upcoming events found.');
     if(window.moonKey){
       const persist=$('rememberKey').checked;
       try{
@@ -485,7 +519,7 @@ async function request(kind){
       leaguePicker();
     }else{
       chosen=selectedKeys;region=requestedRegion;
-      load(result.events,'Live',result.warnings);
+      load(result.events,'Live',result.warnings,result.mmaCoverage);
       if(!stored)notify('Odds loaded, but settings could not be saved on this device.');
       else if(result.remaining!==null)notify(`${result.remaining} API credits remaining`);
     }
@@ -532,8 +566,9 @@ const rooms=MoonRooms.create({
     if(roomMessage)notify(roomMessage);
   }
 });
-function sync(next,source,when,notices,reset=false){
+function sync(next,source,when,notices,reset=false,coverage=null){
   stopOpening();
+  mmaCoverage=coverage;
   const keepAllBooks=reset||books.length===allBooks().length;
   events=next; kind=source;snapshotAt=when;updated=moment(when);warnings=notices;
   lookup=new Map(events.map(e=>[e.id,e]));
@@ -572,7 +607,7 @@ async function refreshRoom(automatic=false){
     const now=Date.now();
     await rooms.update(fresh.events,kind,now);
     if(id!==rooms.status()?.code)return;
-    sync(fresh.events,kind,now,[]);
+    sync(fresh.events,kind,now,[],false,fresh.mmaCoverage);
     roomMessage='Board refreshed.'+(fresh.remaining!=null?' '+fresh.remaining+' credits left.':'');
     if(autoLeft)nextAuto();
   }catch(e){
@@ -677,7 +712,7 @@ function room(){
   const s=rooms.status();
   const intro=`<div id="roomDialog" class="stack">${roomMessage?'<div class="note alert" role="status">'+esc(roomMessage)+'</div>':''}`;
   if(!s){
-    const canHost=kind==='Live'&&sessionKey&&chosen.length;
+    const canHost=kind==='Live'&&sessionKey&&chosen.length&&events.length;
     const cloud=canHost&&chosen.length<=8?
       `<p>Stores an encrypted copy of your provider key on Moonshot’s service for invite-only access. Shares your ${chosen.length} selected league(s) for seven days. Up to ${chosen.length*region.split(',').length} credits per refresh, capped at 100 for this room. Refreshes within five minutes share a cache.</p>${btn('createHosted','Create hosted room','radio','primary')}`:
       `<p>Guests can refresh prices while your computer is off. Load 1 to 8 leagues with your key, then return here to create a room.</p>${btn('data','Load live odds','radio','primary')}`;
@@ -706,6 +741,7 @@ function room(){
     `<small>The room closes after 30 minutes without fresh data.</small><div class="between">${btn('leave',s.role==='host'?'End room':'Leave room','x')}${btn('close','Done','check')}</div></div>`);
 }
 const actions={
+  showCard(){nav('board');MoonDraft.openCard();},
   room,
   host(){roomMessage='';if(kind!=='Live'||!sessionKey||!chosen.length)throw new Error('Load live odds first.');return rooms.host({events,kind,updatedAt:snapshotAt});},
   join(){

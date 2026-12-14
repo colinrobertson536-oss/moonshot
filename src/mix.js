@@ -53,7 +53,10 @@
         <label class="check" id="cardOnly"><input type="checkbox" id="verifiedCard">Only Dallas bouts for MMA</label>
         <button type="button" class="mix-reset" id="resetMix">Clear filters</button>
       </div>
-      <button type="button" id="dallasPreset" class="secondary">UFC Dallas (Jan 16) + upcoming college hoops</button>
+      <div class="mix-row" id="fightActions">
+        <button type="button" id="viewCard" data-action="showCard" class="secondary" hidden>View UFC Dallas</button>
+        <button type="button" id="dallasPreset" class="secondary">UFC Dallas + college hoops</button>
+      </div>
     </div>
     <small id="mixNote" aria-live="polite"></small>`;
     const clear=()=>{
@@ -80,11 +83,12 @@
       if(ev.target.id==='addGroup'){if(ev.target.value!=='')toggle(ids[+ev.target.value]);}
       else onChange();
     });
-    function read(events,kind){
+    function read(events,kind,cardRows){
       const available=cardAvailable(),chosen=[...selected];
       $('asImported').hidden=kind!=='Import';
       if(kind!=='Import'&&$('period').value==='import')$('period').value='future';
       $('dallasPreset').hidden=!available;
+      $('fightActions').hidden=!available;
       $('dallasDate').hidden=!available&&$('period').value!=='dallas';
       $('cardOnly').hidden=!selected.has('mma')||!available&&!$('verifiedCard').checked;
       $('mixRequire').hidden=chosen.length<2;
@@ -92,7 +96,10 @@
       $('resetMix').hidden=!chosen.length&&$('period').value==='future';
       const period=$('period').value,from=$('fromDate').value,to=$('toDate').value;
       const card=selected.has('mma')&&$('verifiedCard').checked;
-      const state=select(events,{groups:chosen,period,from,to,card,requireAll:chosen.length<2||$('requireAll').checked});
+      // Match the board's accepted, unambiguous fight IDs and selected books.
+      const eligible=card&&cardRows?new Set(cardRows.filter(r=>r.state==='priced').map(r=>r.event)):null;
+      const candidates=eligible?events.filter(e=>group(e)!=='mma'||eligible.has(e)):events;
+      const state=select(candidates,{groups:chosen,period,from,to,card,requireAll:chosen.length<2||$('requireAll').checked});
       for(const [id,name] of state.names)rememberNames.set(id,name);
       const names=rememberNames;
       ids=[...new Set([...state.names.keys(),...chosen])];

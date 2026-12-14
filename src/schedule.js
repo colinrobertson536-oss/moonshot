@@ -54,28 +54,32 @@
     ['carlos diego ferreira', 'diego ferreira'],
     ['carlos diego ferreira neves', 'diego ferreira']
   ]);
+  function fighter(name) {
+    const normalized = fold(name).replace(/['’‘ʼ.]/g, '').replace(/[\s\p{Pd}]+/gu, ' ').trim();
+    return aliases.get(normalized) || normalized;
+  }
   function pairing(left, right) {
-    const normalized = [fold(left), fold(right)].map(name => aliases.get(name) || name);
-    return JSON.stringify(normalized.sort());
+    return JSON.stringify([fighter(left), fighter(right)].sort());
   }
 
   // UFC Dallas card as published December 13, 2026.
   // https://www.ufc.com/event/ufc-fight-night-january-16-2027
-  const card = new Set([
-    pairing('Yair Rodriguez', 'Steve Garcia'),
-    pairing('Daniel Rodriguez', 'Roberto Soldić'),
-    pairing('Geoff Neal', 'Chris Curtis'),
-    pairing('Chidi Njokuani', 'Ignacio Bahamondes'),
-    pairing('Ryan Spann', 'Louie Sutherland'),
-    pairing('Kennedy Nzechukwu', 'Elisha Ellison'),
-    pairing('Gilbert Urbina', 'Robert Valentin'),
-    pairing('Alden Coria', 'Michael Aljarouj'),
-    pairing('Diego Ferreira', 'MarQuel Mederos'),
-    pairing('Magomed Zaynukov', 'Piero Guaylupo'),
-    pairing('John Garza', 'Toshiomi Kazama'),
-    pairing('Steven Asplund', 'Gokhan Saricam'),
-    pairing('Sam Hughes', 'Karolina Kowalkiewicz')
-  ]);
+  const bouts = Object.freeze([
+    ['Yair Rodriguez', 'Steve Garcia'],
+    ['Daniel Rodriguez', 'Roberto Soldić'],
+    ['Geoff Neal', 'Chris Curtis'],
+    ['Chidi Njokuani', 'Ignacio Bahamondes'],
+    ['Ryan Spann', 'Louie Sutherland'],
+    ['Kennedy Nzechukwu', 'Elisha Ellison'],
+    ['Gilbert Urbina', 'Robert Valentin'],
+    ['Alden Coria', 'Michael Aljarouj'],
+    ['Diego Ferreira', 'MarQuel Mederos'],
+    ['Magomed Zaynukov', 'Piero Guaylupo'],
+    ['John Garza', 'Toshiomi Kazama'],
+    ['Steven Asplund', 'Gokhan Saricam'],
+    ['Sam Hughes', 'Karolina Kowalkiewicz']
+  ].map(Object.freeze));
+  const card = new Map(bouts.map((names, i) => [pairing(...names), i]));
 
   function dallas(event) {
     const sides = event?.outcomes;
@@ -83,5 +87,40 @@
       sides.length === 2 && sides.every(name => typeof name === 'string') && card.has(pairing(...sides));
   }
 
-  globalThis.MoonSchedule = Object.freeze({group, label, day, dallasDay, cardAvailable, dallas});
+  // Keep the schedule out of the price feed. Only the original, uniquely
+  // matched event can be selected. A diagnostic row can only explain a gap.
+  function coverage(events, books, diagnostic = null, now = Date.now()) {
+    const allowed = books == null ? null : new Set(books);
+    const slots = bouts.map(() => ({ matches: new Set(), reasons: new Set() }));
+    function inspect(row, report) {
+      const sides = row?.outcomes, time = start(row);
+      if (!Array.isArray(sides) || !Number.isFinite(time) ||
+          typeof sides[0] !== 'string' || typeof sides[1] !== 'string') return;
+      const draw = sides.length === 3 && sides[2] === 'Draw';
+      if (sides.length !== 2 && !draw) return;
+      const slot = slots[card.get(pairing(sides[0], sides[1]))];
+      if (!slot) return;
+      if (!dallasDay(row)) return slot.reasons.add('conflict');
+      if (!(time > now)) return slot.reasons.add('started');
+      if (report) return slot.reasons.add(row.state);
+      const valid = Object.entries(row.odds || {}).filter(([book, prices]) =>
+        book.trim() && Array.isArray(prices) && prices.length === sides.length &&
+        Array.from(prices).every(p => Number.isFinite(p) && p > 1 && p <= 100001));
+      if (!valid.length) return slot.reasons.add('incomplete');
+      if (draw) return slot.reasons.add('threeway');
+      if (allowed && !valid.some(([book]) => allowed.has(book))) return slot.reasons.add('filtered');
+      slot.matches.add(row);
+    }
+    for (const event of events) if (group(event) === 'mma') inspect(event, false);
+    if (Array.isArray(diagnostic?.rows)) for (const row of diagnostic.rows) inspect(row, true);
+    const order = ['filtered', 'threeway', 'started', 'stale', 'unsupported', 'incomplete', 'conflict'];
+    return bouts.map((names, i) => {
+      const {matches, reasons} = slots[i];
+      if (matches.size === 1) return {names, state: 'priced', event: matches.values().next().value};
+      const state = matches.size > 1 ? 'conflict' : order.find(reason => reasons.has(reason)) || 'absent';
+      return {names, state, event: null};
+    });
+  }
+
+  globalThis.MoonSchedule = Object.freeze({group, label, day, dallasDay, cardAvailable, dallas, bouts, coverage});
 })();

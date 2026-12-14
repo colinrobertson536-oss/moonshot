@@ -22,6 +22,93 @@ function mockFetch(t, fn) {
   globalThis.fetch = fn;
 }
 
+const mmaKey = 'mma_mixed_martial_arts';
+function fight(overrides = {}) {
+  return event({sport_key: mmaKey, sport_title: 'MMA', ...overrides});
+}
+
+test('MMA matches both full fighter names despite typography, preserving event spelling and order', () => {
+  const source = book('One', 1.53, 2.7);
+  const [away, home] = source.markets[0].outcomes;
+  away.name = "  ryan  o'neal ";
+  home.name = 'Yair Rodriguez';
+  const row = fight({home_team:'Yair Rodríguez', away_team:'Ryan O’Neal', bookmakers:[source]});
+  const [matched] = parse([row]);
+  assert.deepEqual(matched.outcomes, ['Yair Rodríguez','Ryan O’Neal']);
+  assert.deepEqual(matched.odds, {One:[1.53,2.7]});
+  assert.deepEqual(parse([{...row,sport_key:'tennis_unit'}]), []);
+  home.name = 'Rodriguez';
+  assert.deepEqual(parse([row]), []);
+  home.name = 'Daniel Rodriguez';
+  assert.deepEqual(parse([row]), []);
+});
+
+test('ambiguous fighter names and duplicate selections are never assigned by position', () => {
+  const source = book('One', 1.53, 2.7);
+  const [away, home] = source.markets[0].outcomes;
+  away.name = 'Joaquín Pérez';
+  home.name = 'JOAQUIN PEREZ';
+  const row = fight({home_team:home.name, away_team:away.name, bookmakers:[source]});
+  assert.deepEqual(parse([row]), []);
+  row.home_team = 'Chris N.';
+  assert.deepEqual(parse([row]), []);
+  home.name = 'Chris N.';
+  source.markets[0].outcomes.push({name:'Chris N.',price:5});
+  assert.deepEqual(parse([row]), []);
+});
+
+test('a valid two-way MMA market wins over a draw market, including within a single book', () => {
+  const two = book('Two', 1.6, 2.6), three = book('Three', 1.8, 2.9, 75);
+  const mixed = fight({bookmakers:[three, two]});
+  const [row] = parse([mixed]);
+  assert.deepEqual(row.outcomes, ['Home','Away']);
+  assert.deepEqual(row.odds, {Two:[1.6,2.6]});
+  const [drawOnly] = parse([fight({bookmakers:[three, book('Bad', 1.8)]})]);
+  assert.deepEqual(drawOnly.outcomes, ['Home','Away','Draw']);
+  assert.deepEqual(drawOnly.odds, {Three:[1.8,2.9,75]});
+  const [other] = parse([{...mixed, sport_key:'basketball_unit'}]);
+  assert.deepEqual(other.odds, {Three:[1.8,2.9,75]});
+  three.markets.push(two.markets[0]);
+  assert.deepEqual(parse([fight({bookmakers:[three]})])[0].odds,{Three:[1.6,2.6]});
+});
+
+test('MMA coverage explains price exclusions without exposing raw data or adding unpriced events', async t => {
+  const now = Date.UTC(2027,0,16,12);
+  t.mock.method(Date,'now',()=>now);
+  const fresh = book('Only', 1.8, 2.1), stale = book('Old', 1.8, 2.1);
+  fresh.last_update = new Date(now - 6 * 3600000).toISOString();
+  stale.markets[0].last_update = new Date(now - 6 * 3600000 - 1).toISOString();
+  const rows = [[fresh,stale], [stale], [book('Kalshi', 1.7, 2.3)], [book('Partial',1.6)], [],
+    [book('Three',1.8,2.1,90)], [{key:'one',markets:[{key:'totals'}]}]].map((bookmakers,i) =>
+      fight({bookmakers,id:'private-id-'+i,commence_time:(now+60000*(i+1))/1000}));
+  rows.push(fight({id:'past',commence_time:now/1000}),fight({id:'complete',completed:true}),
+    fight({id:'bad',home_team:null}),fight({id:'badtime',commence_time:'invalid'}));
+  mockFetch(t, async url => Response.json(url.includes(mmaKey) ? rows : [event({id:'other'})]));
+  const result = await live('private_key',[mmaKey,'basketball_unit']);
+  assert.deepEqual(result.mmaCoverage, {failed:false,
+    rows:['priced','stale','unsupported','incomplete','incomplete','priced','unsupported'].map((state,i) =>
+      ({start:new Date(now+60000*(i+1)).toISOString(), outcomes:['Home','Away'],state}))});
+  assert.deepEqual(result.events.map(e=>e.id),['private-id-0','private-id-5','other']);
+  assert.deepEqual(result.events[0].odds,{Only:[1.8,2.1]});
+  assert.equal(Object.hasOwn(result.events[0],'mmaCoverage'),false);
+});
+
+test('coverage distinguishes omitted, empty and failed MMA batches, including total failures', async t => {
+  let failed = false;
+  mockFetch(t, async url => {
+    if (!url.includes(mmaKey)) return Response.json([event()]);
+    return failed ? new Response('ignored',{status:429}) : Response.json([]);
+  });
+  assert.equal(Object.hasOwn(await live('x',['basketball_unit']),'mmaCoverage'),false);
+  assert.deepEqual((await live('x',[mmaKey])).mmaCoverage,{rows:[],failed:false});
+  failed = true;
+  assert.deepEqual((await live('x',[mmaKey,'basketball_unit'])).mmaCoverage,{rows:[],failed:true});
+  await assert.rejects(live('x',[mmaKey]),err=>{
+    assert.deepEqual(err.mmaCoverage,{rows:[],failed:true});
+    return /rate limit/.test(err.message);
+  });
+});
+
 test('only supplied complete prices are returned and parsed rows are independent', () => {
   assert.equal(Object.hasOwn(MoonOdds, 'demo'), false);
   assert.deepEqual(parse([]), []);

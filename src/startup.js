@@ -12,7 +12,10 @@
     if (signal?.aborted) return null;
     const result = await provider.live(key, active, settings.region.split(','), {signal});
     if (signal?.aborted) return null;
-    if (!result.events.length) throw new Error(result.warnings[0] || 'No upcoming prices yet for your saved leagues.');
+    // Even an MMA-only board with no accepted quotes can explain the coverage gaps.
+    if (!result.events.length && (!result.mmaCoverage || result.mmaCoverage.failed)) {
+      throw new Error(result.warnings[0] || 'No upcoming prices yet for your saved leagues.');
+    }
     return {...result, active, missing};
   }
 
