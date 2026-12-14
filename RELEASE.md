@@ -1,6 +1,8 @@
-**Moonshot 1.2.1** starts with a clean board. Choose **Load odds**, **Join room** or **Read a slip**. The builder, optimizer and picks use only the data you supply or load.
+**Moonshot 1.3.0** adds mixed-sport tickets, upcoming date filters and a $20,000 maximum suggested return including the stake. Load odds or join your room, then open **Optimizer**. Choose sports and keep **Include every selected sport** checked for a pick from each at a single book.
 
-Set your stake in **Optimizer**. Highest payout comes first. Use the new 1%–99% chance slider to screen singles, parlays or both. The default is 50%. Large boards can use approximate rankings. The tracker removes tickets from the old simulated boards and preserves tickets from live feeds and imports. Very small probabilities display as “1 in …” estimates.
+**UFC Dallas (Jan 16) + upcoming college hoops** matches [listed UFC bouts](https://www.ufc.com/event/ufc-fight-night-january-16-2027) to upcoming college basketball games. For same-day matchups select **Jan 16 · Dallas time**. Both markets must have posted prices. The lineup can change.
+
+**Closest to $15,000** ranks qualifying tickets above or below the goal. A $30 stake needs 500× odds for a $15,000 total return. The break-even rate is 0.2%. The slider still starts at 50%. A separate 0.1% cutoff is available only in this ranking. Large searches may miss results. The builder and slip reader flag tickets above $20,000 and show the stake that would fit.
 
 **Hosted rooms** work with the host computer off. Open **Odds source**, load 1–8 leagues with your [The Odds API](https://the-odds-api.com/) key, then choose **Group room → Create hosted room**. Desktop apps can remember the key securely. Creating a room stores an encrypted copy on the service.
 

@@ -3,6 +3,24 @@
 (() => {
   'use strict';
 
+  // The gross limit includes the returned stake. Allow only roundoff from
+  // multiplying decimal prices, never a full cent or a rounded-up stake.
+  const grossLimit = 20000;
+  const overCap = gross => gross > grossLimit + 1e-9;
+  function maxStake(decimal) {
+    if (!Number.isFinite(decimal) || decimal <= 1) return null;
+    const cents = Math.floor(grossLimit * 100 / decimal);
+    return (overCap((cents + 1) / 100 * decimal) ? cents : cents + 1) / 100;
+  }
+  function capNotice(gross, decimal) {
+    if (!overCap(gross)) return '';
+    const max = maxStake(decimal);
+    if (max === null) return 'Over $20,000. Check the quoted odds.';
+    if (max === 0) return 'Over $20,000 even at a $0.01 stake. No positive stake in cents fits.';
+    return 'Over $20,000. Maximum stake at these odds is ' +
+      max.toLocaleString('en-US', {style:'currency',currency:'USD'}) + '.';
+  }
+
   function validateStake(stake) {
     if (!Number.isFinite(stake) || stake <= 0) throw new RangeError('Enter a positive stake.');
   }
@@ -132,11 +150,11 @@
           for (const choice of row.choices) {
             const next = multiplier * prices[choice.index];
             const chance = probability * choice.probability;
-            if (next > 11 || chance < .01 || (best && chance < best.probability)) continue;
+            if (next > 11 || overCap(next * stake) || chance < .01 || (best && chance < best.probability)) continue;
             picks.push(choice);
             if (next >= 9 && picks.length >= 2) {
               const candidate = price(picks, stake, allowed);
-              if (candidate.gross <= 11 * stake && (!best || chance > best.probability ||
+              if (!overCap(candidate.gross) && candidate.gross <= 11 * stake && (!best || chance > best.probability ||
                 (chance === best.probability && candidate.gross > best.gross))) best = candidate;
             } else if (picks.length < 4) visit(i + 1, next, chance);
             picks.pop();
@@ -152,6 +170,7 @@
     validateStake(stake);
     if (!Number.isFinite(now)) throw new RangeError('Use an epoch timestamp in milliseconds.');
     const allowed = bookSet(books), lanes = new Map(), ids = new Set();
+    if (stake >= grossLimit) return { qualified:null, best:null, tenfold:null };
     let best = null, qualified = null;
     const better = (a, b) => !b || a.ev > b.ev || (a.ev === b.ev && a.probability > b.probability);
     for (const event of events) {
@@ -165,6 +184,7 @@
       for (const choice of row.choices) {
         if (choice.probability < .01) continue;
         const ticket = single(choice, stake, allowed);
+        if (overCap(ticket.gross)) continue;
         if (better(ticket, best)) best = ticket;
         if (ticket.qualifies && better(ticket, qualified)) qualified = ticket;
       }
@@ -206,6 +226,7 @@
     validateStake(stake);
     if (!Number.isFinite(gross) || gross < stake) throw new RangeError('Check the original total return.');
     const picks = select(events, legs), allowed = bookSet(books);
+    if (overCap(gross)) return null;
     const partial = picks.length > 1;
     const drawRisk = picks.some(p => p.sources.values().next().value.prices.length === 3);
     let best = null;
@@ -216,8 +237,9 @@
         if (prices.length !== 2 || (allowed && !allowed.has(name))) continue;
         if (prices[index] > decimal) { book = name; decimal = prices[index]; }
       }
-      if (!book) continue;
+      if (!book || stake / (decimal - 1) > grossLimit) continue;
       const amount = cover(stake, decimal);
+      if (overCap(amount * decimal)) continue;
       const result = scenarios(stake, gross, amount, decimal);
       const next = {
         id: pick.id, index, book, decimal, stake: amount, probability: 1 - pick.probability,
@@ -246,7 +268,7 @@
     if(p>0.9999&&p<1)return '>99.99%';
     return Number((p*100).toPrecision(4))+'%';
   }
-  globalThis.MoonPricing = Object.freeze({ quote, suggestions, scenarios, hedge, side, percent });
+  globalThis.MoonPricing = Object.freeze({ quote, suggestions, scenarios, hedge, side, percent, overCap, maxStake, capNotice });
 })();
 
 function sideTag(event,index){

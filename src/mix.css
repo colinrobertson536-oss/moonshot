@@ -1,0 +1,43 @@
+#mix,#goalBar{grid-column:1/-1;display:grid;gap:10px;min-width:0}
+#mix{border-bottom:1px solid var(--line);padding-bottom:14px}
+.mix-row,.mix-chips{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mix-row{justify-content:space-between;gap:9px 14px}
+.mix-chips{min-width:0}
+#mix select,#mix input[type=date]{padding:9px 10px;max-width:100%;font-size:13px}
+#mix button,#goalBar button{font-size:13px;padding:9px 12px;overflow-wrap:anywhere}
+#mix button span{color:var(--dim);font-size:12px;font-weight:480}
+#mix button[aria-pressed=true],#nearSwitch[aria-pressed=true]{background:#283420;border-color:#6d864b;color:var(--acid)}
+#mix button[aria-pressed=true] span{color:var(--acid)}
+#mix #addGroup{max-width:184px}
+#mix .mix-reset{color:var(--dim);font-size:12px}
+#mix .mix-dates{justify-content:start;align-items:end}
+#mix .mix-dates small{padding-bottom:8px}
+#mix .check,#goalBar .check{display:flex;gap:7px;font-size:13px;align-items:center;cursor:pointer;line-height:1.4}
+#mix #dallasPreset{color:var(--mint);background:#1c2929;border-color:#2d4a44}
+#mix .mix-helpers>div:has(>button[hidden]):has(>#mixRequire[hidden]):has(>#cardOnly[hidden]){display:none}
+#mix .mix-helpers:has(#dallasPreset[hidden]):not(:has(label:not([hidden]),button:not([hidden]))){display:none}
+#mix #mixNote{font-size:12px}
+#goalBar{border-top:1px solid var(--line);padding-top:12px}
+#goalBar>.mix-row:first-child>.mix-row{gap:10px}
+.cap-label{color:#d3dae0;font-size:13px}.cap-label b{font-weight:650;color:#f4f9fb}
+#goalHint{background:#111417;padding:10px 13px;border-radius:10px}
+#goalMath{color:#d4d9de;flex:1 1 310px;line-height:1.6}
+#goalHint .check{color:#facd92}
+#chanceControl .floorTrack:has(#hitFloor:disabled)>:not(span),#chanceControl .floorTrack:has(#hitFloor:enabled)>span{display:none}
+#chanceControl .floorTrack span{color:#facd92;font-size:13px}
+#ticket .hero:has(.goalDistance){background-size:auto,auto 138px,auto}
+#ticket .goalDistance{font-size:13px;color:var(--mint)}
+#params{gap:14px 18px}
+#params #chanceControl{padding-top:14px}
+#mix:has(#dallasPreset:not([hidden])) .mix-helpers:has(>div>button[hidden]){justify-content:flex-start}
+@media(max-width:800px){
+  #mix .mix-row{gap:8px}
+  #mix button,#goalBar button,#mix select{font-size:12px;padding:8px 10px}
+  #mix .mix-chips{gap:5px}
+  #mix .mix-chips button{gap:6px}
+  #params{gap:12px 10px}
+  #goalBar>.mix-row:first-child>.mix-row{flex-wrap:wrap}
+  #goalBar>.mix-row:first-child{gap:8px}
+  #mix #dallasPreset{white-space:normal}
+}
+@media(max-width:520px){#modes{flex-wrap:wrap}#modes button{flex:1 1 42%}#goalBar .mix-row:first-child{justify-content:start}#nearSwitch{width:100%}#mix .mix-dates label{width:100%}}

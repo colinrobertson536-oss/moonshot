@@ -91,6 +91,10 @@
 .draft-other .between{margin-top:7px}
 .draft-other b{font-weight:590}
 .draft-issue{margin:0 16px}
+.draft-cap{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:8px;padding:12px 18px;background:#2e271f;font-size:13px;line-height:1.55}
+.draft-cap .icon{margin-top:2px}
+.draft-cap button{grid-column:2;justify-self:start;padding:7px 10px;color:var(--ink)}
+.draft-overview .hero .row{overflow-wrap:anywhere;min-width:0}
 .draft-jump,.draft-back{display:none}
 @media(max-width:1100px){.draft-layout{gap:14px}.draft-filters{gap:6px}.draft-tab,.draft-sports{padding:9px 11px;font-size:12px}}
 @media(max-width:840px){

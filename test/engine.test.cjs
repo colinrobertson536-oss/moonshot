@@ -6,6 +6,15 @@ const event = (id, odds, outcomes = ['Left', 'Right']) => ({ id, outcomes, odds 
 const close = (a, b) => assert.ok(Math.abs(a - b) <= 1e-10 * Math.max(1, Math.abs(b)), a + ' != ' + b);
 const key = ticket => JSON.stringify(ticket.legs);
 
+test('allow exact gross cap despite binary price multiplication roundoff', () => {
+  const rows = [1.6, 1.25, 31.25, 12.5].map((n, i) => event(i, { A: [n, 1.1] }));
+  const ticket = search(rows, { stake: 25.6, minLegs: 4 }).peak;
+  assert.equal(ticket.gross, 20000);
+  assert.equal(ticket.returns.A, 20000);
+  rows[3].odds.A[0] += 0.00001;
+  assert.ok(search(rows, { stake: 25.6, minLegs: 4 }).peak.gross < 20000);
+});
+
 test('price the entire ticket separately at each book and exclude incomplete books', () => {
   const rows = [
     event('a', { East: [3, 1.4], West: [2.6, 1.5], Solo: [4.1, 1.28] }),
@@ -113,7 +122,7 @@ test('exact rankings agree with brute force at multiple floors, leg counts and p
     if (!legs.length) continue;
     const gross = Math.max(...['One', 'Two', 'Three'].map(book =>
       legs.reduce((price, leg) => price * (rows[leg.id].odds[book]?.[leg.index] || 0), 15)));
-    expected.push({ gross, legs, probability, ev: probability * gross - 15 });
+    if (gross <= 20000) expected.push({ gross, legs, probability, ev: probability * gross - 15 });
   }
   for (const [minChance, minLegs, maxLegs, limit] of [
     [0.5, 1, 4, 1], [0.23, 1, 6, 12], [0.07, 2, 5, 100],
@@ -141,8 +150,149 @@ test('exact rankings agree with brute force at multiple floors, leg counts and p
 test('nine events including two three-way markets run exhaustively', () => {
   const rows = Array.from({ length: 9 }, (_, i) => i < 2
     ? event(i, { A: [2, 3, 4] }, ['Left', 'Draw', 'Right']) : event(i, { A: [1.8, 2.1] }));
-  const result = search(rows, { stake: 30, maxLegs: 9 });
+  const result = search(rows, { stake: 1, maxLegs: 9 });
   assert.deepEqual(result.stats, { approximate: false, evaluated: 4 ** 2 * 3 ** 7 - 1 - 2 * 3 - 7 * 2, truncated: true });
+});
+
+test('reject an over-cap best price before truncating every ranking, even when another book is below', () => {
+  const rows = [event('a', { A: [5, 4], B: [5, 4] }), event('b', { A: [5, 4], B: [3, 2] })];
+  const options = { stake: 1000, nearGoal: 15000, limit: 1, maxLegs: 2 };
+  const ranked = search(rows, options);
+  // 5 × 5 at A exceeds the ceiling, even though B quotes exactly $15,000.
+  assert.equal(ranked.peak.gross, 20000);
+  assert.equal(ranked.near[0].gross, 16000);
+  for (const list of [ranked.near, ranked.payout, ranked.chance, ranked.value]) {
+    assert.equal(list.length, 1);
+    assert.ok(list[0].gross <= 20000);
+    assert.ok(Object.values(list[0].returns).every(amount => amount <= 20000));
+    assert.ok(list[0].legs.some(leg => leg.index === 1));
+  }
+  const onlyB = search(rows, { ...options, books: ['B'] });
+  assert.equal(onlyB.peak.gross, 15000);
+  assert.deepEqual(onlyB.near[0].returns, { B: 15000 });
+  assert.deepEqual(search(rows, { ...options, nearGoal: null }).near, []);
+  assert.equal(search(rows, { ...options, stake: 20000 }).peak, null);
+  assert.equal(search(rows, { ...options, stake: 2000 }).peak, null);
+});
+
+test('an overpriced partial quote drops out when its book lacks a later event', () => {
+  const rows = [
+    { ...event(1, { A: [301, 1.1], B: [50, 1.15] }), group: 'early' },
+    { ...event(2, { B: [3, 1.4] }), group: 'late' },
+    { ...event(3, { A: [1.5, 2] }), group: 'late' }
+  ];
+  const r = search(rows, { stake: 100, requiredGroups: ['early', 'late'], nearGoal: 15000, maxLegs: 2 });
+  assert.deepEqual(r.near[0].legs, [{ id: 1, index: 0 }, { id: 2, index: 0 }]);
+  assert.deepEqual(r.near[0].returns, { B: 15000 });
+});
+
+test('nearest ranks the best whole-ticket price by distance, breaking ties by probability', () => {
+  const rows = [event(1, { A: [14, 1.05], B: [12, 1.05] }), event(2, { A: [15, 1.01], B: [16, 1.01] })];
+  const r = search(rows, { stake: 1000, minLegs: 1, maxLegs: 1, nearGoal: 15000 });
+  assert.deepEqual(r.near.slice(0, 2).map(t => t.gross), [14000, 16000]);
+  assert.ok(r.near[0].probability > r.near[1].probability);
+  assert.equal(r.payout[0].book, 'B');
+});
+
+test('missing groups, insufficient slots, disjoint books and invalid inputs cannot yield mixed tickets', () => {
+  const rows = [
+    { ...event('a', { A: [2, 2] }), group: 'football' },
+    { ...event('b', { B: [2, 2] }), group: 'soccer' }
+  ];
+  const opt = { stake: 30, requiredGroups: ['football', 'soccer'], minLegs: 1, nearGoal: 15000 };
+  const common = [...rows, { ...event('c', { A: [2, 2] }), group: 'soccer' }];
+  for (const r of [search(rows, opt), search(common, { ...opt, maxLegs: 1 }),
+    search(common, { ...opt, requiredGroups: ['missing'] }), search(common, { ...opt, minChance: 0.3 })]) {
+    assert.equal(r.peak, null);
+    assert.deepEqual([r.payout, r.chance, r.value, r.near], [[], [], [], []]);
+    assert.equal(r.stats.approximate, false);
+  }
+  for (const requiredGroups of [['x', 'x'], [1], [null], [' '], 'football', Array.from({ length: 13 }, (_, i) => String(i))]) {
+    assert.throws(() => search(rows, { ...opt, requiredGroups }), RangeError);
+  }
+  for (const nearGoal of [NaN, Infinity, '15000', -1, 0]) {
+    assert.throws(() => search(rows, { ...opt, nearGoal }), RangeError);
+  }
+});
+
+test('brute-force check of mixed groups, optional events, three-way lines, missing books, caps and goal', () => {
+  const rows = Array.from({ length: 7 }, (_, id) => ({
+    ...event(id, {
+      One: [1.27 + id * 0.08, 4.11 - id * 0.25],
+      Two: [1.31 + id * 0.06, 3.74 - id * 0.23],
+      ...(id % 3 ? { Three: [1.4 + id * 0.07, 3.63 - id * 0.18] } : {})
+    }), group: ['basketball', 'football', 'other'][id % 3]
+  }));
+  rows[4] = { ...event(4, { One: [3.51, 3.33, 2.18], Three: [3.49, 3.04, 2.37] },
+    ['Home', 'Away', 'Draw']), group: 'soccer' };
+  const groups = ['basketball', 'football', 'soccer'];
+  const expected = [], stake = 280, nearGoal = 15000;
+  function visit(i, legs, probability) {
+    if (i < rows.length) {
+      visit(i + 1, legs, probability);
+      const quotes = Object.values(rows[i].odds);
+      for (let j = 0; j < rows[i].outcomes.length; j++) {
+        const estimate = quotes.map(prices => (1 / prices[j]) / prices.reduce((s, v) => s + 1 / v, 0));
+        const p = estimate.reduce((s, v) => s + v, 0) / quotes.length;
+        visit(i + 1, [...legs, { id: i, index: j }], probability * p);
+      }
+      return;
+    }
+    if (legs.length > 6 || probability < 0.001 || !groups.every(g => legs.some(l => rows[l.id].group === g))) return;
+    const gross = Math.max(...['One', 'Two', 'Three'].map(name =>
+      legs.reduce((v, l) => v * (rows[l.id].odds[name]?.[l.index] || 0), stake)));
+    if (gross && gross <= 20000) expected.push({ legs, probability, gross, expected: gross * probability });
+  }
+  visit(0, [], 1);
+  assert.ok(expected.length > 100);
+  for (const limit of [1, 10, 100, 1000]) {
+    const r = search(rows, { stake, minChance: 0.001, requiredGroups: groups, limit, nearGoal, maxLegs: 6 });
+    assert.equal(r.stats.approximate, false);
+    assert.equal(r.stats.truncated, expected.length > limit);
+    for (const [category, metric] of [['chance','probability'],['payout','gross'],['near','gap'],['value','expected']]) {
+      expected.sort((a,b) => metric === 'gap'
+        ? Math.abs(a.gross - nearGoal) - Math.abs(b.gross - nearGoal) || b.probability - a.probability
+        : b[metric] - a[metric] || b.gross - a.gross || b.probability - a.probability);
+      assert.deepEqual(r[category].map(key), expected.slice(0, limit).map(key));
+      r[category].forEach((t, i) => close(t.gross, expected[i].gross));
+    }
+  }
+});
+
+test('bounded mixed search preserves a rare required group at the very end and excludes higher quotes', () => {
+  const rows = Array.from({ length: 350 }, (_, i) => ({
+    ...event(i, { A: [1.4 + (i % 15) * 0.01, 3 + (i % 37) * 0.015], B: [1.38, 3.12 + (i % 17) * 0.03] }),
+    group: i % 2 ? 'football' : 'basketball'
+  }));
+  rows.push({ ...event(350, { A: [2, 1.9], B: [2.1, 1.8] }), group: 'rare' });
+  const requiredGroups = ['football', 'rare', 'basketball'];
+  const r = search(rows, { stake: 30, minChance: 0.001, requiredGroups, nearGoal: 15000, limit: 100 });
+  assert.ok(r.stats.approximate && r.stats.truncated);
+  assert.ok(Math.abs(r.near[0].gross - 15000) < 100);
+  for (const list of [r.payout, r.chance, r.value, r.near]) {
+    assert.equal(new Set(list.map(key)).size, 100);
+    for (const t of list) {
+      assert.ok(t.probability >= 0.001 && t.gross <= 20000);
+      assert.ok(requiredGroups.every(group => t.legs.some(l => rows[l.id].group === group)));
+      for (const name of ['A', 'B']) {
+        const quote = t.legs.reduce((v, l) => v * rows[l.id].odds[name][l.index], 30);
+        assert.ok(quote <= 20000);
+        assert.equal(t.returns[name], quote);
+      }
+      assert.equal(t.gross, Math.max(...Object.values(t.returns)));
+    }
+  }
+});
+
+test('all twelve required group bits are enforced in bounded mode', () => {
+  const requiredGroups = Array.from({ length: 12 }, (_, i) => 'group' + i);
+  const rows = Array.from({ length: 120 }, (_, i) => ({
+    ...event(i, { A: [1.15, 6.7] }), group: requiredGroups[i % 12]
+  }));
+  const r = search(rows, { stake: 30, maxLegs: 12, minChance: 0.1, requiredGroups });
+  assert.ok(r.stats.approximate);
+  assert.equal(r.peak.legs.length, 12);
+  assert.equal(new Set(r.peak.legs.map(l => rows[l.id].group)).size, 12);
 });
 
 test('bounded mode keeps 1,000 distinct, qualifying tickets and reprices their best available book', () => {

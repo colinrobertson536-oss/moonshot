@@ -9,6 +9,9 @@
 .slip-raw textarea{display:block;width:100%;background:#101215;color:var(--ink);padding:11px;resize:vertical;border:1px solid #383d44;border-radius:8px;font:13px/1.6 ui-monospace,monospace;margin:12px 0}
 .slip-raw textarea:focus{outline:2px solid var(--acid)}
 .slip-results{overflow:hidden}
+.slip-cap{display:flex;align-items:flex-start;gap:8px;padding:12px 20px;background:#2e271f;font-size:13px;line-height:1.55}
+.slip-cap .icon{margin-top:2px}
+.slip-odds{min-width:0;overflow-wrap:anywhere}
 .slip-results .stats>*{min-width:0;overflow-wrap:anywhere}
 .slip-results .stats b{font-size:clamp(14px,1.58vw,18px)}
 .slip-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}

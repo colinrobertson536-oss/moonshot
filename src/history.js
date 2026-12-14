@@ -8,7 +8,7 @@
     if (!Array.isArray(slates) || slates.length < 1 || slates.length > 100) {
       throw new Error('History needs a slates array with 1 to 100 entries.');
     }
-    if (!['chance', 'payout', 'value'].includes(mode)) throw new Error('Select a ranking mode.');
+    if (!['chance', 'payout', 'value', 'near'].includes(mode)) throw new Error('Select a ranking mode.');
     const ids = new Set();
     let quotes = 0;
     const snapshots = slates.map((slate, position) => {
@@ -42,7 +42,7 @@
 
     let played = 0, wins = 0, paid = 0, approximate = false;
     for (const { events, prefix, winners } of snapshots) {
-      const ranking = globalThis.MoonEngine.search(events, { stake, minChance, minLegs, maxLegs, limit: 1 });
+      const ranking = globalThis.MoonEngine.search(events, { stake, minChance, minLegs, maxLegs, nearGoal: mode==='near'?15000:null, limit: 1 });
       approximate ||= ranking.stats.approximate;
       const ticket = ranking[mode][0];
       if (!ticket) continue;

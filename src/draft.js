@@ -5,7 +5,7 @@
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const num = x => x.toLocaleString('en-US',{ maximumFractionDigits:0 });
-const money = x => Math.abs(x)>1e10?'$'+x.toExponential(3):x.toLocaleString('en-US',{style:'currency',currency:'USD'});
+const money = x => Math.abs(x)>=1e21?'$'+String(x):x.toLocaleString('en-US',{style:'currency',currency:'USD'});
 const pct = p => MoonPricing.percent(p);
 const date = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const fold = s => String(s).trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/\s+/g,' ');
@@ -188,8 +188,12 @@ function renderTicket() {
     return;
   }
   const metric=(name,value,cls='')=>`<div><small>${name}</small><b class="${cls}">${value}</b></div>`;
+  const decimal=ticket ? ticket.gross/ticket.stake : null;
+  const notice=ticket && MoonPricing.capNotice(ticket.gross,decimal);
+  const warning=notice ? `<div class="draft-cap alert">${icon('circle-alert')}<span>${esc(notice)}</span>
+    ${MoonPricing.maxStake(decimal)>0 ? button('limit','Use maximum stake','check','secondary') : ''}</div>` : '';
   summary.innerHTML=ticket?`<div class="hero"><div class="eyebrow">Estimated return</div><div class="total">${money(ticket.gross)}</div>
-    <div class="row">${esc(ticket.book)} · ${price(ticket.gross/+stake)} odds</div></div>
+    <div class="row">${esc(ticket.book)} · ${price(decimal)} odds</div></div>${warning}
     <div class="stats">${metric('Est. chance',pct(ticket.probability))}${metric('Break-even',pct(+stake/ticket.gross))}${metric('Avg. net',money(ticket.ev),ticket.ev>0?'positive':ticket.ev<0?'negative':'')}</div>`:
     `<p class="note alert draft-issue">${esc(issue)}</p>`;
   const picks=selected.map((r,i)=>`<div class="draft-pick">
@@ -199,7 +203,7 @@ function renderTicket() {
   const actions=ticket?`<div class="inline">
     ${button('track','Track ticket','bookmark','primary flex')}
     ${button('copy','Copy','copy','secondary')}
-    ${ticket.gross<=1e9?button('compare','Compare return','arrow-right','secondary'):''}</div>
+    ${Number.isSafeInteger(Math.round(ticket.gross*100))?button('compare','Compare return','arrow-right','secondary'):''}</div>
     <details class="draft-other"><summary>Full ticket by book · ${Object.keys(ticket.returns).length}</summary>
     ${Object.entries(ticket.returns).sort((a,b)=>b[1]-a[1]).map(([b,gross])=>
       `<div class="between ${b===ticket.book?'positive':''}"><span>${esc(b)}</span><b>${money(gross)}</b></div>`).join('')}</details>
@@ -228,7 +232,7 @@ async function action(ev) {
   error('');
   try{
     const current=new Set(opts.getEvents());
-    if(['choose','copy','track','compare'].includes(target.dataset.draft)&&items.some(r=>!current.has(r.event))){
+    if(['choose','copy','track','compare','limit'].includes(target.dataset.draft)&&items.some(r=>!current.has(r.event))){
       again();error('The board changed. Check your picks and prices before continuing.');return;
     }
     switch(target.dataset.draft) {
@@ -255,6 +259,13 @@ async function action(ev) {
       }
       case 'remove':selected.splice(+target.dataset.n,1);updateSelection();break;
       case 'clear':selected=[];updateSelection();break;
+      case 'limit':{
+        if(!ticket || !MoonPricing.overCap(ticket.gross))return;
+        const max=MoonPricing.maxStake(ticket.gross/ticket.stake);
+        if(!(max>0 && max<ticket.stake))return;
+        stake=max.toFixed(2);by('#draft-stake').value=stake;
+        renderTicket();updateProfit();break;
+      }
       case 'track':if(ticket)await opts.onTrack(ticket);break;
       case 'copy':if(ticket)await opts.onCopy(ticket);break;
       case 'compare':if(ticket)await opts.onCompare(ticket.stake,Math.round(ticket.gross*100)/100);break;

@@ -19,7 +19,7 @@ test('all ranking modes settle each independently priced slate', () => {
   const slates = Array.from({ length: 3 }, (_, i) => ({
     odds: [event('a' + i), event('b' + i)], winners: { ['a' + i]: 'South', ['b' + i]: 'North' }
   }));
-  for (const mode of ['chance', 'payout', 'value']) {
+  for (const mode of ['chance', 'payout', 'value', 'near']) {
     assert.deepEqual(run({ slates }, { ...settings, minChance: 0.40, mode, books: [] }), {
       count: 3, played: 3, wins: 0, skipped: 0, net: -90, staked: 90, approximate: false
     });

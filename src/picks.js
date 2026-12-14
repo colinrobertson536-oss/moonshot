@@ -3,7 +3,7 @@
   const esc = value => String(value).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-  const money = n => Math.abs(n) < .005 ? '$0.00' : Math.abs(n) >= 1e10 ? '$' + n.toExponential(2) : dollars.format(n);
+  const money = n => Math.abs(n) < .005 ? '$0.00' : Math.abs(n) >= 1e21 ? '$' + String(n) : dollars.format(n);
   const pct = p => p < .0005 ? MoonPricing.percent(p) : p >= .9995 ? '>99.95%' : (p * 100).toFixed(1) + '%';
   const signed = n => '<span class="' + (n < -.004999 ? 'negative' : n > .004999 ? 'positive' : '') + '">' + money(n) + '</span>';
   const american = d => d >= 2 ? '+' + Math.round((d - 1) * 100) : '−' + Math.round(100 / (d - 1));
@@ -137,7 +137,7 @@
     function opposite(t, rows, books, lookup) {
       const h = MoonPricing.hedge(rows, t.legs, amount, t.gross, books);
       if (!h) return `<article class="panel section pc-hedge"><span class="eyebrow">Opposite-side hedge</span>
-        <h2>No two-way opposite</h2><p class="muted">A three-way market has two other outcomes. Betting on just one leaves another way to lose.</p></article>`;
+        <h2>No eligible opposite</h2><p class="muted">A hedge needs a two-way market and must cover the original stake without returning more than $20,000. Three-way markets have no single opposite.</p></article>`;
       const e = lookup.get(h.id);
       const verdict = h.winNet <= 0 ? '<p class="alert pc-rule">Pass. This cover uses up the original ticket’s entire potential profit.</p>' : '';
       return `<article class="panel section pc-hedge">
@@ -176,7 +176,7 @@
         (!books || books.some(book => Object.hasOwn(e.odds, book)))).length;
       const source = api.getSource();
       el('.pc-source').textContent = source +
-        ' · ' + count + (count === 1 ? ' event' : ' events') + ' in the next 24 hours';
+        ' · ' + count + (count === 1 ? ' event' : ' events') + ' in the next 24 hours · $20,000 total return limit per ticket';
       for (const btn of root.querySelectorAll('[data-sport]')) btn.setAttribute('aria-pressed', String(+btn.dataset.sport === filter));
       amount = field('picks').valueAsNumber;
       try {
@@ -196,10 +196,13 @@
         }
         current = matches[selected];
         if (!current) {
-          const title = !matches.best ? 'No upcoming events' : selected === 'qualified' ? 'No single passed the 75% screen' : 'No nearby 10× ticket';
-          const body = !matches.best ? 'Check the selected leagues, sports and sportsbooks or load fresh odds.' :
+          const noSingle = !matches.best && selected !== 'tenfold';
+          const title = !count ? 'No upcoming events' : noSingle ? 'No eligible single' : selected === 'qualified' ? 'No single passed the 75% screen' : 'No nearby 10× ticket';
+          const body = !count ? 'Check the selected leagues, sports and sportsbooks or load fresh odds.' :
+            noSingle ? 'No qualifying single returns $20,000 or less at this stake. Try a smaller paper stake or change your filters.' :
             selected === 'qualified' ? 'A single needs a 75% or higher market estimate and positive modeled value. At least two other books must have prices, and every other book must independently meet both thresholds.' :
-            'No 2–4 pick ticket in this search returned 9–11× the stake at one sportsbook. The search checks up to ten events per book.';
+            MoonPricing.overCap(9 * amount) ? 'Even a 9× return exceeds $20,000 at this stake. Try a smaller paper stake.' :
+            'No 2–4 pick ticket in this search returned 9–11× the stake within the $20,000 limit. The search checks up to ten events per book.';
           output.innerHTML = `<div class="panel empty">${icon('list-filter')}<h2>${title}</h2><p class="muted">${body}</p></div>`;
           return;
         }

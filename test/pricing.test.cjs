@@ -130,3 +130,52 @@ test('opposite-side cover rounds up to cents, can erase profit, and is partial o
   assert.equal(multi.balancedStake, null);
   assert.equal(hedge(rows, [pick('a')], 30, 81.6, []), null);
 });
+
+test('the maximum whole-cent stake fits the gross limit without rounding up', () => {
+  const { maxStake, overCap, capNotice } = MoonPricing;
+  assert.equal(maxStake(10), 2000);
+  assert.equal(maxStake(3), 6666.66);
+  assert.equal(maxStake(2e6), .01);
+  assert.equal(maxStake(2e6 + 1), 0);
+  for (const d of [null, 0, 1, -1, NaN, Infinity]) assert.equal(maxStake(d), null);
+  for (const d of [2.65, 20000 / 12.13, 3.413, 23.89, 1.25, 155589, 2e6 + 1]) {
+    const stake = maxStake(d);
+    close(stake * 100, Math.round(stake * 100));
+    assert.ok(!overCap(stake * d));
+    assert.ok(overCap((stake + .01) * d));
+  }
+  assert.equal(capNotice(20000, 3), '');
+  assert.match(capNotice(20000.001, 3), /Over \$20,000.*\$6,666\.66/);
+  assert.match(capNotice(50000, 5e6), /even at a \$0\.01 stake/);
+});
+
+test('manual quotes retain the full price while automated singles and qualified picks respect the cap', () => {
+  const even = [row('a', { A:[2,2] })];
+  assert.equal(suggestions(even, null, 10000, now).best.gross, 20000);
+  assert.equal(suggestions(even, null, 10000.01, now).best, null);
+  const offers = { Offer:[1.34,3.8], Ref1:[1.2,5.4], Ref2:[1.22,5.2] };
+  const events = [row('a', offers)];
+  assert.equal(quote(events, [pick('a')], 15000).gross, 20100);
+  const above = suggestions(events, null, 15000, now);
+  assert.deepEqual(above, { best:null, qualified:null, tenfold:null });
+  assert.equal(suggestions(events, ['Ref1'], 15000, now).best.gross, 18000);
+  assert.equal(suggestions(events, null, 14925.37, now).qualified.book, 'Offer');
+  assert.equal(suggestions(events, null, 14925.38, now).qualified, null);
+});
+
+test('near 10× rejects tickets that exceed the cap after repricing across books', () => {
+  const events = [row('a', { A:[2,1.4], B:[2,1.4] }), row('b', { A:[5,1.1], B:[5.25,1.1] })];
+  assert.equal(suggestions(events, ['A'], 2000, now).tenfold.gross, 20000);
+  assert.equal(suggestions(events, ['A'], 2000.01, now).tenfold, null);
+  assert.equal(suggestions(events, null, 2000, now).tenfold, null);
+  assert.equal(quote(events, [pick('a'),pick('b')], 2000).gross, 21000);
+});
+
+test('over-limit hedges are excluded while two-ticket what-if calculations stay unrestricted', () => {
+  const events = [row('a', { A:[2,2] })];
+  assert.equal(hedge(events, [pick('a')], 10000, 20000).stake, 10000);
+  assert.equal(hedge(events, [pick('a')], 10001, 19000), null);
+  assert.equal(hedge(events, [pick('a')], 50, 21000), null);
+  assert.equal(hedge([row('a', { A:[2, 1+Number.EPSILON] })], [pick('a')], 30, 60), null);
+  assert.equal(scenarios(100, 30000, 15000, 2).bothWin, 44900);
+});

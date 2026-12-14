@@ -18,17 +18,24 @@
 <div id="roomBanner" aria-live="polite" hidden></div>
 <div id="alerts"></div>
 <section id="optimizer">
-<div class="heading"><div><h1>Ticket optimizer</h1><div id="summary" class="muted"></div></div><button data-action="filters" class="secondary" id="filters"></button></div>
+<div class="heading"><div><h1>Ticket optimizer</h1><div id="summary" class="muted"></div></div><div class="row"><button data-action="refreshBoard" class="secondary" id="updatePrices" hidden>Refresh prices</button><button data-action="filters" class="secondary" id="filters"></button></div></div>
 <form id="params" class="panel">
+<div id="mix"></div>
 <label>Stake per ticket<span class="control"><span>$</span><input id="stake" type="number" step=".01" min=".01" max="1000000" required value="30"></span></label>
 <label>Ticket type<span class="control"><select id="ticketType"><option value="any">Singles + parlays</option><option value="parlays">Parlays only</option><option value="singles">Singles only</option></select></span></label>
 <label>Max legs<span class="control"><select id="legs"></select></span></label>
 <button class="primary" id="optimize">Find tickets</button>
 <div id="chanceControl">
   <div class="floorSummary"><label for="hitFloor">Minimum estimated hit chance</label><output for="hitFloor" id="floorReadout"></output></div>
-  <div class="floorTrack"><small>Longer shots</small><input type="range" min="1" max="99" value="50" step="1" id="hitFloor" aria-describedby="floorNote"><small>Higher chance</small></div>
+  <div class="floorTrack"><small>Longer shots</small><input type="range" min="1" max="99" value="50" step="1" id="hitFloor" aria-describedby="floorNote"><small>Higher chance</small><span>0.1% is an estimated 1 in 1,000 chance.</span></div>
   <div id="floorPresets" role="group" aria-label="Quick chance settings"></div>
   <small id="floorNote">Each ticket must meet this estimate. The higher the chance you require, the fewer high payouts you’ll see.</small>
+</div>
+<div id="goalBar">
+  <div class="mix-row"><div class="mix-row"><span class="cap-label">Max return <b>$20,000</b></span><small>Includes stake</small></div>
+    <button type="button" class="secondary" id="nearSwitch" data-action="nearSwitch" aria-pressed="false">Closest to $15,000</button>
+  </div>
+  <div class="mix-row" id="goalHint" hidden><small id="goalMath"></small><label class="check"><input id="longShot" type="checkbox">Allow down to 0.1% for this search</label></div>
 </div>
 </form>
 <div id="prompt" aria-live="polite"></div>
@@ -41,7 +48,7 @@
 <section id="picks" hidden></section>
 <section id="slip" hidden></section>
 <section id="tracker" hidden></section>
-<footer><span>Moonshot 1.2.1 · Paper analysis only</span><button data-action="help">How estimates work</button></footer>
+<footer><span>Moonshot 1.3 · Paper analysis only</span><button data-action="help">How estimates work</button></footer>
 </main>
 <dialog id="modal" aria-labelledby="dialogtitle"><div id="contents"></div></dialog>
 <div id="toast" role="status" hidden></div>

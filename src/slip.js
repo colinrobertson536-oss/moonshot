@@ -114,7 +114,7 @@ function analyze({ rows, combined, stake, correlated, declared=0, parlay=false, 
     breakEven:multiple ? 1/multiple : null, ev:probability && gross ? probability*gross - amount : null };
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const usd = x => Math.abs(x) >= 1e10 ? '$'+x.toExponential(3) :
+const usd = x => Math.abs(x) >= 1e21 ? '$'+String(x) :
   x.toLocaleString('en-US',{style:'currency',currency:'USD'});
 const pct = p => MoonPricing.percent(p);
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -229,14 +229,17 @@ function mount(root, opts) {
     if (!override && multiple) notes.push('Return uses multiplied prices. Enter the book’s total to include boosts and price adjustments.');
     if (board.length && !chance && !related) notes.push(reviewed ? 'A win estimate needs every pick to match one unique event on the current odds board.' : 'Confirm the complete slip to check for a match on the odds board.');
     if (chance) notes.push('Estimated chance uses margin-adjusted board prices and assumes independent outcomes. Prices can change.');
-    if (gross>1e9) notes.push('The optimizer supports target returns up to $1 billion.');
+    const notice=MoonPricing.capNotice(gross,multiple);
+    const odds=multiple>=1e21 ? String(multiple) :
+      multiple ? multiple.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:8}) : '';
     notes.push('Break-even is the win rate needed to cover the stake. Returns include the stake and assume no voids.');
     const metric = (name,s,cls='') => `<div><small>${name}</small><b class="${cls}">${s}</b></div>`;
     find('#slip-totals').innerHTML=`<div class="hero">
       <div class="eyebrow">${override?'Return at posted odds':'Estimated return'}</div>
       <div class="total">${gross ? usd(gross) : '—'}</div>
       <div class="row">${gross ? usd(gross-amount)+' potential profit' : 'Review your slip'}</div>
-      </div><div class="stats">
+      ${odds ? `<div class="row slip-odds">${odds}× decimal odds</div>` : ''}
+      </div>${notice ? `<div class="slip-cap alert">${icon('circle-alert')}<span>${esc(notice)}</span></div>` : ''}<div class="stats">
       ${metric('Break-even',breakEven ? pct(breakEven) : '—')}
       ${metric('Est. chance',chance ? pct(chance) : '—')}
       ${metric('Avg. net',value!==null ? usd(value) : '—',value===null?'':value<0?'negative':'positive')}
@@ -254,7 +257,7 @@ function mount(root, opts) {
       ? '<div class="slip-connect"><span>Load odds to match your picks and estimate their chances. You can calculate returns without a connection.</span><button type="button" class="secondary" data-action="data">Load odds</button></div>'
       : source ? `<strong>Odds board · ${esc(source)}</strong>` : '';
     find('#slip-note').innerHTML = intro + (empty ? '' : esc(notes.join(' ')));
-    find('[data-slip=compare]').disabled = busy || !gross || gross>1e9;
+    find('[data-slip=compare]').disabled = busy || !gross || !Number.isSafeInteger(Math.round(gross*100));
     find('[data-slip=draft]').disabled = busy || !amount || !chance || !rows.length || rows.length>12;
     return result;
   }
