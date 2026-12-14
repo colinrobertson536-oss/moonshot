@@ -1,4 +1,6 @@
-**Moonshot 1.3.0** adds mixed-sport tickets, upcoming date filters and a $20,000 maximum suggested return including the stake. Load odds or join your room, then open **Optimizer**. Choose sports and keep **Include every selected sport** checked for a pick from each at a single book.
+**Moonshot 1.3.1** adds a green dotted background that fades from the top right to the bottom left across all five tabs. The pattern stays still as you scroll. Ticket panels and odds remain on solid backgrounds.
+
+Load odds or join your room, then open **Optimizer**. Choose sports and keep **Include every selected sport** checked for a pick from each at a single book. The maximum suggested return is $20,000 including the stake.
 
 **UFC Dallas (Jan 16) + upcoming college hoops** matches [listed UFC bouts](https://www.ufc.com/event/ufc-fight-night-january-16-2027) to upcoming college basketball games. For same-day matchups select **Jan 16 · Dallas time**. Both markets must have posted prices. The lineup can change.
 
