@@ -15,35 +15,39 @@ On Windows, extract the full folder and launch **Moonshot.exe**. On Mac, check *
 
 ## Invite your group
 
-Only the host needs a [The Odds API key](https://the-odds-api.com/). Everyone should use version 1.1 or later. The desktop app handles provider requests without browser cross-origin restrictions.
+Use Moonshot 1.2 or later. Only the host needs a [The Odds API key](https://the-odds-api.com/). The [hosted room service](https://moonshot-rooms-536.elephantfoot123.chatgpt.site) keeps working with the host computer off.
 
-1. **Host** — Open **Demo data**, enter your key, select a region and choose **Load leagues**. Pick the competitions you want and click **Get odds**. Select **Group room → Host live room**.
-2. **Invite** — Use **Copy invite code** and send the code privately. Keep the host app open and online. Anyone with the code can join, up to eight simultaneous guests. To change the code, end the room and create a new one.
-3. **Guests** — Open **Group room**, paste the code and select **Join room**. You can change your stake, target, sports and books without changing anyone else's settings. Paper tickets stay local.
-4. **Updates** — Only **Refresh group** on the host uses provider credits. Or turn on the optional five-minute timer in **Room details** for up to six refreshes. The app shows a credit estimate before you start. Each update refreshes the entire group at once. A failed refresh stops the timer and retains the timestamp of the last good board. Rooms expire after 30 minutes without fresh data. End the room before changing the source.
+1. Open **Demo data**. Enter the provider key, choose a region, and select **Load leagues**. Desktop builds can remember the key using [Electron secure storage](https://www.electronjs.org/docs/latest/api/safe-storage) on Windows and Mac. Use **Clear key** to remove the local copy.
+2. **Select favorites** picks active college basketball, UFC / MMA, NFL and college football competitions. Adjust the selection to 1–8 leagues for a hosted room and select **Get odds**. The provider’s [MMA market](https://the-odds-api.com/sports/mma-ufc-odds.html) may include other promotions.
+3. In **Group room**, select **Create hosted room**. Copy the MS2 invite and save the ADM management code separately before closing. Share only the invite, privately. Anyone with the invite can access the shared board and request an update.
+4. Guests open **Group room**, paste the code and select **Join room**. **Refresh** requests new pregame prices. The first request can use credits. The room shares a five-minute cache and caps usage at 100 credits over seven days per room. Maximum cost per fresh request equals the number of leagues times the number of regions. Failed attempts also reserve that maximum. Separate rooms and direct API calls each use their own allowance against your provider plan.
+5. **Leave room** disconnects your device. **Revoke a room** uses both codes to close it for everyone and delete the stored credential. Clearing a local key does not revoke hosted access.
 
-To try it without a key, select **Group room → Host demo** on one device and join on another. Demo rooms always use fictional lines. Live rooms share upcoming games only, with no in-play markets.
+Choose **Try hosted demo** for a 30-minute test with fictional lines and no key. **Host directly from this device** is the original peer-to-peer option for up to eight guests. Direct hosting requires an open host app and the host controls updates. Direct rooms expire after 30 minutes without fresh data. [PeerJS](https://peerjs.com/) and WebRTC may expose network addresses to peers and signaling services.
 
 ### Privacy and connectivity
 
-The provider key stays in host memory and goes only to The Odds API. Guests cannot trigger a provider request or control the host. Rooms share all loaded events, participants, start times, and prices for analysis, including those outside the host's current filters. The app excludes provider credentials, original event IDs, saved tickets, stakes and settings. Only share with people you trust. Recipients can retain information they have already seen.
+Creating a hosted room explicitly sends the key over HTTPS to Moonshot’s service. It encrypts the provider key with AES-GCM using a server secret and the private invite, then uses the decrypted key for provider requests. It stores a shared, normalized pregame board and usage counters. Access ends after seven days. Expired records are removed on attempted access or swept as later requests reach the service following that UTC day. Revoke for immediate deletion. Protect invite and management codes as secrets. If both codes are lost, rotate the provider key to prevent further provider use.
 
-Each room uses a fresh random 128-bit invite code. The app derives a public room identifier separately from its AES-GCM encryption key. [PeerJS](https://peerjs.com/) handles signaling and WebRTC connections. PeerJS and ICE services can see network metadata and peers may learn one another's IP address. Restrictive firewalls can prevent connections. Try a different network or ask the host for a new code. Hosting requires no always-on Moonshot server.
+Rooms share all loaded markets, even those outside personal filters. Screenshots, draft selections, paper tickets, personal stakes and settings stay on your device. Only share within the usage rights of your subscription. See [provider terms](https://the-odds-api.com/terms-and-conditions.html). This is an analysis tool and has no public feed of provider data.
 
 ## Try a comparison
 
-1. Set a stake, minimum total return including stake, and a maximum of 2–12 legs. Select **Find parlays**. Set the minimum to zero to see results without a threshold.
-2. Choose **Best chance**, **Highest payout** or **Best value**. Each row is a unique ticket. Select it to inspect all picks and compare estimated returns across books offering the entire ticket.
-3. Use **Filters** to change sports, books or the odds display. Check the **Odds board** for underlying prices.
-4. Select **Track ticket** to save a local snapshot. Use **Paper tracker** to mark the ticket won, lost or void or to export records as JSON. Open and void tickets do not count toward net results. Saved records do not sync between devices or browsers.
+- **Builder** puts college basketball, UFC / MMA, NFL and college football first. Each pick shows its best price and the potential profit on a single at your stake. **View prices** compares books. A favorite has the highest market estimate and can still lose. At +150 a $30 win earns $45 profit. At −150 it earns $20. Winning tickets also return the stake.
+- Pick up to twelve events. The builder finds the best full ticket available at a single eligible book. Use **Refresh** to reprice the same picks on the current board. Missing matchups require review.
+- **Slip reader** reads PNG, JPEG and WebP screenshots locally with Tesseract. Check the names, signs, full leg count and posted total before confirming. A posted total takes precedence over multiplied prices. Unmatched, incomplete or related picks cannot establish a joint win probability. Mark same-game and related picks explicitly.
+- **Picks & hedges** compares a nightly single, a 75%+ screen and an illustrative 9–11× gross return over the next 24 hours. The 75% screen requires positive modeled value and support at the same price from at least two other books. No result is normal. The 10× search considers up to ten games per book and two to four legs. It can show negative expected value. A 10× gross payout breaks even at 10% before other costs.
+- **Two-bet calculator** shows net outcomes after both stakes. If a $30 ticket loses, a second $30 bet needs +100 or better to cover it when it wins. An unrelated second bet can also lose, for a $60 total loss. An opposite pick on one parlay leg only covers failure of that leg.
+- **Optimizer** compares the best estimated chance, highest total payout and best estimated average net for the target and leg limit. Set the minimum return to zero for no threshold. **Edit in builder** transfers a ticket.
+- **Tracker** saves paper tickets, manually recorded outcomes and local JSON exports. Open and void tickets do not count toward settled net. Saved records do not sync across devices.
 
 ## Data sources
 
 - **Demo data** starts offline. All examples are fictional.
 - For upcoming odds, open **Demo data**, paste your personal [The Odds API key](https://the-odds-api.com/) and select a region. **Load leagues** lists active leagues with head-to-head markets. Pick up to 20 and choose **Get odds**. Check the estimated credit use before each manual refresh. A refresh replaces the slate. Coverage varies by sport and bookmaker. MMA can include promotions beyond the UFC.
-- The app sends the key to the provider via a request header. It keeps the key in memory for this session. Clear it in the data dialog or quit the app. No credentials are bundled. Browsers can block direct API calls from a local file. Use the desktop app or import.
+- Direct requests use an API key header. The HTML version keeps the key in memory. Browsers can block direct API calls from a local file. Use the desktop app or import. No credentials are bundled.
 - **Import JSON** reads an array from the [v4 odds endpoint](https://the-odds-api.com/liveapi/guides/v4/) or a historical response containing `data`. Use complete `h2h` markets with decimal or American prices and ISO or Unix start times. Imports can include completed events. Live requests filter out started events and prices explicitly updated more than six hours ago.
-- **Paper tracker → Backtest** takes one top-ranked ticket per qualifying slate using the last applied stake, target and maximum legs across all available sports and books. Pick a ranking and load [an example results file](examples/history.json) or download the template in the app. Each slate needs pregame `odds` and a `winners` mapping from unique event IDs to exact outcome names. Use different events across slates. No pushes or partial voids. Limits per file are 12 MB, 100 slates, 100 events per slate, 1,000 events and 10,000 bookmaker records in total.
+- **Tracker → Backtest** takes one top-ranked ticket per qualifying slate using the last applied stake, target and maximum legs across all available sports and books. Pick a ranking and load [an example results file](examples/history.json) or download the template in the app. Each slate needs pregame `odds` and a `winners` mapping from unique event IDs to exact outcome names. Use different events across slates. No pushes or partial voids. Limits per file are 12 MB, 100 slates, 100 events per slate, 1,000 events and 10,000 bookmaker records in total.
 
 ## What the numbers mean
 
@@ -76,4 +80,6 @@ The release workflow builds on Windows and both Mac architectures, tests startup
 
 ## Notices
 
-The standalone app includes [Inter](src/assets/Inter-LICENSE.txt), [Lucide](src/assets/Lucide-LICENSE.txt) and [PeerJS](https://github.com/peers/peerjs). See **About Moonshot → Open source notices**. Electron and Chromium notices are packaged with desktop downloads.
+The hosted HTTP handler is in [server/worker.mjs](server/worker.mjs). It requires a private R2-compatible storage binding named `BUCKET` and a random secret named `ROOM_SECRET`. Production bundles the shared odds and room schema before the handler. The download uses the published Moonshot address. The server tests use in-memory storage and a simulated provider with no live credentials.
+
+The standalone app includes [Tesseract.js Core](https://github.com/naptha/tesseract.js-core), [English recognition data](https://github.com/naptha/tessdata), [Inter](src/assets/Inter-LICENSE.txt), [Lucide](src/assets/Lucide-LICENSE.txt) and [PeerJS](https://github.com/peers/peerjs). See **About Moonshot → Open source notices**. Electron and Chromium notices are packaged with desktop downloads.

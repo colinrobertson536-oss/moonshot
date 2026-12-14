@@ -1,0 +1,28 @@
+.slip-grid{display:grid;grid-template-columns:minmax(0, .78fr) minmax(0, 1.22fr);gap:20px;align-items:start}
+.slip-drop{width:100%;border:1px dashed #545a62;background:#111417;padding:27px 12px;display:grid;justify-items:center;gap:9px;font-size:15px}
+.slip-drop:hover:enabled,.slip-drop.hover{border-color:var(--acid);background:#212923}
+.slip-drop .icon{width:28px;height:28px;color:var(--acid)}
+.slip-drop small{font-weight:430}
+.slip-preview{background:#101215;border-radius:9px;overflow:auto;max-height:66vh}
+.slip-preview img{display:block;width:100%;height:auto}
+.slip-raw{margin:16px 0 0}
+.slip-raw textarea{display:block;width:100%;background:#101215;color:var(--ink);padding:11px;resize:vertical;border:1px solid #383d44;border-radius:8px;font:13px/1.6 ui-monospace,monospace;margin:12px 0}
+.slip-raw textarea:focus{outline:2px solid var(--acid)}
+.slip-results{overflow:hidden}
+.slip-results .stats>*{min-width:0;overflow-wrap:anywhere}
+.slip-results .stats b{font-size:clamp(14px,1.58vw,18px)}
+.slip-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.slip-pair input{width:100%}
+.slip-items:empty{display:none}
+.slip-entry{display:grid;grid-template-columns:19px minmax(0,1fr) minmax(85px,.38fr) 32px;align-items:center;gap:4px 9px}
+.slip-entry+.slip-entry{padding-top:10px}
+.slip-entry small{grid-column:2/-1;overflow-wrap:anywhere}
+.slip-index{color:var(--dim);font-size:12px}
+.slip-entry input{padding:10px;width:100%;font-size:13px}
+.slip-entry input[data-field="price"]{font-variant-numeric:tabular-nums}
+#slip-note strong{font-weight:580;color:var(--ink);display:block;margin-bottom:4px}
+.slip-confirm{border:1px solid #383d44;background:#1c1f23;border-radius:9px;padding:12px 14px;font-size:13px;line-height:1.55}
+.slip-confirm p{margin:0 0 8px}
+.slip-confirm label{line-height:1.45}
+@media(max-width:830px){.slip-grid{grid-template-columns:1fr;gap:14px}.slip-preview{max-height:40vh}}
+@media(max-width:480px){.slip-entry{grid-template-columns:minmax(0,1fr) 85px 32px;gap:6px}.slip-entry small{grid-column:1/-1}.slip-index{display:none}.slip-pair{gap:8px}}

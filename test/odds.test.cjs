@@ -24,7 +24,7 @@ function mockFetch(t, fn) {
 
 test('practice events are fresh, independent copies with a possible $14k target', () => {
   const slate = demo();
-  assert.equal(slate.length, 9);
+  for(const league of ['NCAAB','UFC','NFL','NCAAF'])assert.ok(slate.some(e=>e.league===league));
   assert.equal(new Set(slate.map(e => e.id)).size, slate.length);
   for (const row of slate) {
     assert.ok(Date.parse(row.start) > Date.now());

@@ -1,7 +1,7 @@
 {
   "name": "moonshot",
   "productName": "Moonshot",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Multi-sport parlay comparison and paper tracking",
   "main": "desktop/main.cjs",
@@ -10,14 +10,16 @@
   },
   "scripts": {
     "build": "node scripts/build.cjs",
-    "test": "node --test test/*.test.cjs",
+    "test": "node --test test/*.test.cjs test/*.test.mjs",
     "package": "node scripts/package.cjs",
     "start": "electron ."
   },
   "devDependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
     "electron": "45.7.0",
     "peerjs": "1.5.5",
     "pngjs": "7.0.0",
-    "resedit": "3.1.1"
+    "resedit": "3.1.1",
+    "tesseract.js-core": "6.0.0"
   }
 }

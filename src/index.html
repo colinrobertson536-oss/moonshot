@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@hash@@'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src https://api.the-odds-api.com wss://0.peerjs.com; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval' 'sha256-@@hash@@'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src https://api.the-odds-api.com https://moonshot-rooms-536.elephantfoot123.chatgpt.site/room wss://0.peerjs.com; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Moonshot</title><link rel="icon" href="@@brand@@">
 <style>@@css@@</style>
@@ -16,9 +16,9 @@
 </div></header>
 <main class="shell">
 <div id="roomBanner" aria-live="polite" hidden></div>
+<div id="alerts"></div>
 <section id="optimizer">
 <div class="heading"><div><h1>Parlay optimizer</h1><div id="summary" class="muted"></div></div><button data-action="filters" class="secondary" id="filters"></button></div>
-<div id="alerts"></div>
 <form id="params" class="panel">
 <label>Stake<span class="control"><span>$</span><input id="stake" type="number" step=".01" min=".01" max="1000000" required value="30"></span></label>
 <label>Minimum return<span class="control"><span>$</span><input id="target" type="number" step=".01" min="0" max="1000000000" required value="14000"></span></label>
@@ -32,8 +32,10 @@
 </div>
 </section>
 <section id="board" hidden></section>
+<section id="picks" hidden></section>
+<section id="slip" hidden></section>
 <section id="tracker" hidden></section>
-<footer><span>Moonshot 1.1 · Paper analysis only</span><button data-action="help">How estimates work</button></footer>
+<footer><span>Moonshot 1.2 · Paper analysis only</span><button data-action="help">How estimates work</button></footer>
 </main>
 <dialog id="modal" aria-labelledby="dialogtitle"><div id="contents"></div></dialog>
 <div id="toast" role="status" hidden></div>

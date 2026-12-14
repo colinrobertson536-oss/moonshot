@@ -94,7 +94,7 @@ function assemble(source, mac, iconPng, html) {
   const app = base + 'app/';
   const { name, productName, version, main, description } = project;
   output.set(app + 'package.json', pack(JSON.stringify({name, productName, version, main, description})));
-  for (const filename of ['main.cjs', 'preload.cjs', 'odds-bridge.cjs']) {
+  for (const filename of ['main.cjs', 'preload.cjs', 'odds-bridge.cjs', 'provider-key.cjs']) {
     output.set(app + 'desktop/' + filename, pack(read('desktop/' + filename)));
   }
   output.set(app + 'desktop/icon.png', pack(iconPng));

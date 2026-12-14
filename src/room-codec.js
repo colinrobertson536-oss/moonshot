@@ -124,5 +124,5 @@
     }
     return snapshot(parsed?.events, parsed?.kind, parsed?.updatedAt);
   }
-  globalThis.RoomCodec = Object.freeze({ code, derive, seal, open });
+  globalThis.RoomCodec = Object.freeze({ code, derive, seal, open, snapshot });
 })();

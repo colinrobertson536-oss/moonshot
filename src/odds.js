@@ -26,7 +26,12 @@
       ['Tennis', 'ATP', 'Alex Rios', 'Emil Vale', [3.60, 1.29], [3.78, 1.27], [3.48, 1.31]],
       ['Mixed Martial Arts', 'UFC', 'Dean Mercer', 'Otto Voss', [3.05, 1.39], [3.10, 1.38], [3.24, 1.36]],
       ['Mixed Martial Arts', 'UFC', 'Lea Marin', 'Isa Banks', [2.45, 1.62], [2.40, 1.64], [2.38, 1.66]],
-      ['Soccer', 'EPL', 'Northbank FC', 'Oakfield Town', [2.15, 3.30, 3.50], [2.12, 3.50, 3.45], [2.22, 3.20, 3.40]]
+      ['Soccer', 'EPL', 'Northbank FC', 'Oakfield Town', [2.15, 3.30, 3.50], [2.12, 3.50, 3.45], [2.22, 3.20, 3.40]],
+      ['Basketball', 'NCAAB', 'Valley State', 'Pacific Tech', [1.24, 4.50], [1.23, 4.70], [1.26, 4.42]],
+      ['Basketball', 'NCAAB', 'Lakeview College', 'Franklin U', [1.87, 2.01], [1.91, 1.99], [1.90, 2.02]],
+      ['American Football', 'NCAAF', 'Hillcrest State', 'East Bay U', [2.45, 1.58], [2.51, 1.56], [2.38, 1.61]],
+      ['American Football', 'NCAAF', 'Pine Tech', 'Southern Valley', [1.45, 2.89], [1.49, 2.82], [1.47, 2.88]],
+      ['American Football', 'NFL', 'Portland Waves', 'Austin Riders', [1.80, 2.08], [1.83, 2.06], [1.76, 2.12]]
     ];
     const hour = 3600000;
     const start = Math.ceil(Date.now() / hour) * hour + hour;

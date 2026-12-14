@@ -14,7 +14,12 @@ const metric=(label,value,cls='')=>`<div><small>${label}</small><b class="${cls}
 const sign=n=>n<0?'negative':n>0?'positive':'';
 const unique=data=>Array.from(new Set(data));
 const modes={chance:'Best chance',payout:'Highest payout',value:'Best value'};
-const pages={optimizer:['Optimizer','orbit'],board:['Odds board','chart-no-axes-column-increasing'],tracker:['Paper tracker','notebook-text']};
+const pages={board:['Builder','ticket'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],slip:['Slip reader','scan-line'],tracker:['Tracker','notebook-text']};
+const priority={basketball_ncaab:'College basketball',mma_mixed_martial_arts:'UFC / MMA',americanfootball_nfl:'NFL',americanfootball_ncaaf:'College football',basketball_wncaab:'College basketball (W)'};
+const priorityIndex=k=>Object.hasOwn(priority,k)?Object.keys(priority).indexOf(k):99;
+let hosted=null,managed=null,roomBusy=false,remember=true,restoring=true,replayNumber=0,startTimer;
+const currentGames=()=>events.filter(e=>kind!=='Live'||Date.parse(e.start)>Date.now());
+const description=()=>sourceName()+' · '+(kind==='Demo'?'Fictional lines':kind==='Import'?'Saved snapshot':'As of '+updated);
 const key='moonshot.paper.v1';
 let records=[];
 try {const list=JSON.parse(localStorage.getItem(key));if(Array.isArray(list)) records=list;} catch {}
@@ -26,7 +31,7 @@ const active=()=>events.filter(e=>sports.includes(e.sport));
 const allBooks=()=>unique(events.flatMap(e=>Object.keys(e.odds))).sort();
 const allSports=()=>unique(events.map(e=>e.sport)).sort();
 const selectedTicket=()=>lines?.[mode]?.[selected];
-const sourceName=()=>received?(kind==='Demo'?'Room demo':'Room odds'):kind==='Demo'?'Demo data':kind==='Import'?'Imported odds':'Live odds';
+const sourceName=()=>hosted?(kind==='Demo'?'Room demo':'Hosted odds'):received?(kind==='Demo'?'Room demo':'Room odds'):kind==='Demo'?'Demo data':kind==='Import'?'Imported odds':'Live odds';
 const detail=t=>t.legs.map(leg=>({e:lookup.get(leg.id),i:leg.index}));
 const bookTag=name=>{
   const palette=['#91b9ff','#e6b0ff','#7de2cf','#ffca83','#eaa4bc'];
@@ -57,14 +62,15 @@ function nav(to){
   page=to;
   html('nav',Object.entries(pages).map(([id,[label,symbol]])=>`<button data-action="page" data-idx="${id}" ${page===id?'aria-current="page"':''}>${icon(symbol)}${label}</button>`).join(''));
   Object.keys(pages).forEach(id=>$(id).hidden=id!==page);
-  if(page==='board')board();
+  refreshPanels();
   if(page==='tracker')tracker();
   summary();window.scrollTo(0,0);
 }
 function load(data,source,alerts=[]){
   events=data;kind=source;warnings=alerts;snapshotAt=Date.now();updated=moment(snapshotAt);
   lookup=new Map(events.map(e=>[e.id,e]));books=allBooks();sports=allSports();
-  close();nav('optimizer');run();
+  MoonDraft.clear();
+  scheduleStart();close();run();nav('board');
 }
 function task(payload,options,replay=false){
   const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
@@ -109,11 +115,11 @@ function render(){
     rows.map((r,i)=>`<button class="rank" data-action="select" data-idx="${i}" aria-pressed="${i===selected}"><span>${String(i+1).padStart(2,'0')}</span>${bookTag(r.book)}<span>${r.legs.length}</span><span class="gross">${money(r.gross,0)}</span><span>${mode==='value'?money(r.ev):percent(r.probability)}</span>${icon('chevron-right')}</button>`).join('')+
     `<div class="hint">${number(lines.stats.evaluated)} comparisons · ${explain}.${noValue}</div>`);
   const t=selectedTicket(),stake=settings.stake;
-  const picks=detail(t).map(({e,i})=>`<div class="leg"><span class="tag">${esc(e.league)}</span><div class="body"><strong>${esc(e.outcomes[i])}</strong><small>${esc(e.title)}${kind==='Demo'?'':' · '+moment(e.start)}</small></div><span class="price">${odds(e.odds[t.book][i])}</span></div>`).join('');
+  const picks=detail(t).map(({e,i})=>`<div class="leg"><span class="tag">${esc(e.league)}</span><div class="body"><strong>${esc(e.outcomes[i])}</strong>${sideTag(e,i)}<small>${esc(e.title)}${kind==='Demo'?'':' · '+moment(e.start)}</small></div><span class="price">${odds(e.odds[t.book][i])}</span></div>`).join('');
   const quotes=Object.entries(t.returns).sort((a,b)=>b[1]-a[1]).map(([name,value])=>`<div class="quote ${name===t.book?'top':''}">${bookTag(name)}<b>${money(value)}</b></div>`).join('');
   html('ticket',`<div class="hero"><div class="eyebrow">Estimated return</div><div class="total">${money(t.gross)}</div><div class="row">${money(stake)} stake &nbsp;·&nbsp; ${odds(t.gross/stake)} odds</div></div>
     <div class="stats">${metric('Est. chance',percent(t.probability))}${metric('Break-even',percent(stake/t.gross))}${metric('Avg. net',money(t.ev),sign(t.ev))}</div>
-    <div class="section"><div class="between spacer"><h3>${t.legs.length}-leg parlay</h3><div class="row">${btn('copy','Copy','copy','iconbtn')}${btn('save','Track ticket','bookmark','primary')}</div></div>${picks}</div>
+    <div class="section"><div class="between spacer"><h3>${t.legs.length}-leg parlay</h3><div class="row">${btn('copy','Copy','copy','iconbtn')}${btn('save','Track ticket','bookmark','primary')}</div></div>${picks}${btn('editTicket','Edit in builder','ticket','secondary ticket-edit')}</div>
     <div class="section"><h3>Same picks across books</h3><div class="quotes">${quotes}</div>
     <div class="hint">${kind==='Demo'?'Fictional odds. ':''}Returns include your stake. Eligibility, price changes and payout limits can change the final quote.</div></div>`);
 }
@@ -127,31 +133,68 @@ function apply(){
   const ss=checks('sports').map(i=>allSports()[i]),bb=checks('books').map(i=>allBooks()[i]);
   if(!ss.length||!bb.length)throw new Error('Select at least one sport and one book.');
   sports=ss;books=bb;decimal=$('format').value==='decimal';
-  close();run();if(page==='board')board();
+  close();run();refreshPanels();
 }
-function board(){
-  const cards=active().map(e=>{
-    const prices=books.filter(b=>e.odds[b]);
-    if(!prices.length)return '';
-    const max=e.outcomes.map((_,i)=>Math.max(...prices.map(b=>e.odds[b][i])));
-    return `<article class="panel section"><div class="between spacer"><span class="tag">${esc(e.league)}</span><small>${moment(e.start)}</small></div><h3 class="spacer">${esc(e.title)}</h3><table><thead><tr><th>Book</th>${e.outcomes.map(o=>'<th>'+esc(o)+'</th>').join('')}</tr></thead><tbody>${prices.map(b=>`<tr><td>${esc(b)}</td>${e.odds[b].map((v,i)=>`<td class="${v===max[i]?'positive':''}">${odds(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></article>`;
-  }).join('');
-  html('board',`<div class="heading"><div><h1>Odds board</h1><p class="muted">${sourceName()} · ${kind==='Demo'?'Fictional events':kind==='Import'?'Saved snapshot':updated} · Highest price per outcome in green</p></div>${btn('filters','Filters','sliders-horizontal')}</div><div class="boardcards">${cards||'No events match these filters.'}</div>`);
+function openDraft(legs,stake){
+  try{MoonDraft.set(legs,stake);nav('board');}catch{refreshPanels();notify('A pick is no longer available. Check the latest board.');}
+}
+function openCompare(stake,gross){
+  nav('picks');MoonPicks.compare(stake,gross);
+}
+function scheduleStart(){
+  clearTimeout(startTimer);
+  if(kind!=='Live')return;
+  const next=Math.min(...currentGames().map(e=>Date.parse(e.start)));
+  if(!Number.isFinite(next))return;
+  startTimer=setTimeout(()=>{
+    scheduleStart();refreshPanels();run();
+  },Math.min(2147483000,Math.max(50,next-Date.now()+20)));
+}
+const panelOptions={
+  getEvents:currentGames,getBooks:()=>books,getStake:()=>settings?.stake||30,getSource:description,
+  onDraft:openDraft,onCompare:openCompare,getDecimal:()=>decimal,
+  onTrack:t=>save(t),onCopy:t=>copy(t),onRefresh:refreshBoard
+};
+function refreshPanels(){
+  if(page==='board')MoonDraft.refresh();
+  if(page==='picks')MoonPicks.refresh();
+  if(page==='slip')MoonSlip.mount($('slip'),{...panelOptions,stake:panelOptions.getStake()});
+}
+async function refreshBoard(){
+  if(hosted)return fetchHosted(hosted.code);
+  if(roomBusy)return;
+  if(rooms.status())return rooms.status().role==='host'?refreshRoom():notify('Your host controls room updates.');
+  if(kind!=='Live'||!sessionKey||!chosen.length)return data();
+  if(refreshing)return;
+  const current=events,requestedKey=sessionKey,requestedRegion=region,requestedLeagues=chosen;
+  refreshing=true;
+  try{
+    const result=await MoonOdds.live(sessionKey,chosen,region.split(','));
+    if(events!==current||received||hosted||rooms.status()||requestedKey!==sessionKey||requestedRegion!==region||requestedLeagues!==chosen)return;
+    if(!result.events.length)throw new Error(result.warnings[0]||'No upcoming prices available.');
+    sync(result.events,'Live',Date.now(),result.warnings);
+    notify(result.remaining===null?'Prices refreshed':result.remaining+' provider credits left');
+  }finally{refreshing=false;}
 }
 function sheet(t){
   return {source:sourceName(),created:new Date().toISOString(),stake:settings.stake,book:t.book,gross:t.gross,
-    probability:t.probability,status:'Open',picks:detail(t).map(({e,i})=>`${e.league} · ${e.outcomes[i]} (${e.title}) ${odds(e.odds[t.book][i])}`)};
+    probability:t.probability,status:'Open',picks:detail(t).map(({e,i})=>`${e.league} · ${e.outcomes[i]} (${e.title}) ${odds(e.odds[t.book][i])} · ${MoonPricing.side(e,i).label}`)};
 }
 function write(list){
   try{localStorage.setItem(key,JSON.stringify(list));records=list;}catch{throw new Error('Could not save the tracker. Check local storage or export existing records.');}
 }
-function save(){
-  const sample=sheet(selectedTicket());
+function tracked(t){
+  if(!t)return sheet(selectedTicket());
+  const {stake,book,gross,probability,picks}=t;
+  return {source:sourceName(),created:new Date().toISOString(),stake,book,gross,probability,picks,status:'Open'};
+}
+function save(t){
+  const sample=tracked(t);
   if(records.some(r=>r.status==='Open'&&r.book===sample.book&&r.stake===sample.stake&&r.gross===sample.gross&&String(r.picks)===String(sample.picks)))return notify('Already saved in Paper tracker');
   write([sample,...records]);notify('Saved to Paper tracker');
 }
-async function copy(){
-  const r=sheet(selectedTicket());
+async function copy(t){
+  const r=tracked(t);
   const content=[`Moonshot · ${r.source} · ${r.book}`, ...r.picks, `${money(r.stake)} stake · ${money(r.gross)} estimated return · ${percent(r.probability)} estimated chance`,'Paper analysis only'].join('\n');
   try{await navigator.clipboard.writeText(content);notify('Ticket copied');}
   catch{show('Copy ticket','<pre>'+esc(content)+'</pre>');}
@@ -179,21 +222,22 @@ function history(){
   <div id="replay" aria-live="polite"></div></div>`);
 }
 async function replay(raw,source){
-  const box=$('replay'),method=$('objective').value;
+  const seq=++replayNumber,box=$('replay'),method=$('objective').value;
   box.textContent='Replaying slates…';$('error').textContent='';
   const {promise}=task(raw,{...settings,mode:method},true);
   try{
     const r=await promise;
-    if(box!==$('replay'))return;
+    if(seq!==replayNumber||box!==$('replay'))return;
     box.innerHTML=`<h3>${source} · ${modes[method]}</h3><div class="stats">${metric('Tickets',r.played)}${metric('Wins',r.wins)}${metric('Net',money(r.net),sign(r.net))}</div><p>${r.count} slates · ${r.skipped} skipped · ${money(r.staked)} total stake${r.approximate?' · Approximate ranking':''}</p>`;
-  }catch(e){box.textContent='';if(box===$('replay'))report(e);}
+  }catch(e){if(seq===replayNumber&&box===$('replay')){box.textContent='';report(e);}}
 }
 function data(){
-  if(rooms.status())return room();
+  if(rooms.status()||hosted)return room();
   const areas={us:'United States', 'us,us2':'US + additional US books',uk:'United Kingdom',au:'Australia',eu:'Europe',ca:'Canada',de:'Germany',fr:'France',se:'Sweden',fi:'Finland'};
   show('Odds source',`<div class="stack"><div class="between wrap"><span>Have a group code?</span>${btn('room','Join room','orbit')}</div><h3>Upcoming moneylines</h3>
-    <div class="muted">Use your key from <strong>the-odds-api.com</strong>. It stays in memory until you clear it or close the app. Refreshes are manual by default.</div>
+    <div class="muted">Use your key from <strong>the-odds-api.com</strong>. Refresh manually to control API usage. Only creating a hosted room sends your key to the room service.</div>
     <label>API key<input id="api" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
+    ${window.moonKey?`<label class="check"><input id="rememberKey" type="checkbox" ${remember?'checked':''}>Remember key securely on this computer</label><small>Saved after a successful connection. Clear key removes the saved copy from this computer.</small>`:'<small>The browser version keeps the key in memory only. Install the desktop app to save it securely.</small>'}
     <label>Sportsbook region<select id="region">${Object.entries(areas).map(([code,name])=>`<option value="${code}" ${region===code?'selected':''}>${name}</option>`).join('')}</select></label>
     <div class="row">${btn('catalog','Load leagues','radio','secondary flex')}${btn('clear','Clear key','','iconbtn')}</div>
     <div id="picker"></div></div>
@@ -203,8 +247,10 @@ function data(){
   if(catalog.length)leaguePicker();
 }
 function leaguePicker(){
-  html('picker',`<label>Choose up to 20 leagues<input type="search" placeholder="Search sports and leagues" id="query"></label>
-  <div class="options" id="leagues">${catalog.map((l,i)=>`<label class="check"><input type="checkbox" name="league" value="${i}" ${chosen.includes(l.key)?'checked':''}>${esc(l.sport)} · ${esc(l.league)}</label>`).join('')}</div>
+  html('picker',`<div class="between wrap"><h3>Your leagues</h3>${btn('favorites','Select favorites','trophy')}</div>
+  <small>College basketball, UFC / MMA, NFL and college football when in season. Verify the promotion for each MMA fight.</small>
+  <label>Choose up to 20 leagues<input type="search" placeholder="Search sports and leagues" id="query"></label>
+  <div class="options" id="leagues">${catalog.map((l,i)=>`<label class="check ${priorityIndex(l.key)<99?'priority':''}"><input type="checkbox" name="league" value="${i}" ${chosen.includes(l.key)?'checked':''}>${esc(priorityIndex(l.key)<99?priority[l.key]:l.sport)} · ${esc(l.league)}</label>`).join('')}</div>
   <div class="between wrap"><small id="cost"></small>${btn('live','Get odds','radio','primary')}</div>`);
   cost();
 }
@@ -224,14 +270,24 @@ async function request(kind){
   try{
     const result=kind==='catalog'?await MoonOdds.catalog(key):await MoonOdds.live(key,selectedKeys,$('region').value.split(','));
     if(!$('modal').open||box!==$('picker'))return;
+    if(kind==='live'&&!result.events.length)throw new Error(result.warnings.join(' ')||'No upcoming events found.');
+    if(window.moonKey){
+      const persist=$('rememberKey').checked;
+      try{
+        if(persist)await window.moonKey.save(key);
+        else if(remember&&sessionKey)await window.moonKey.clear();
+        remember=persist;
+      }catch{throw new Error('Secure storage is unavailable. Check your system keychain or clear the saved key and try again.');}
+    }
+    if(!$('modal').open||box!==$('picker'))return;
+    if(key!==sessionKey||region!==$('region').value)chosen=[];
     sessionKey=key; region=$('region').value;
     if(kind==='catalog'){
-      catalog=result;
+      catalog=result.sort((a,b)=>priorityIndex(a.key)-priorityIndex(b.key));
       if(!catalog.length)throw new Error('No active leagues are available.');
       leaguePicker();
     }else{
       chosen=selectedKeys;
-      if(!result.events.length)throw new Error(result.warnings.join(' ')||'No upcoming events found.');
       load(result.events,'Live',result.warnings);
       if(result.remaining!==null)notify(`${result.remaining} API credits remaining`);
     }
@@ -241,13 +297,15 @@ async function request(kind){
   }
 }
 function help(){
-  show('How Moonshot works',`<p>Each result uses two to twelve different events at one book. Prices are pregame moneylines. The optimizer keeps the highest estimated return available for each unique set of picks.</p>
+  show('How Moonshot works',`<p>Draft one to twelve selections on different events at a single sportsbook. Refresh to reprice the ticket. Prices are pregame moneylines. Use Slip reader to check a screenshot locally, then verify every price. The optimizer keeps the highest estimated return available for each unique set of picks.</p>
+    <h3>Reading the odds</h3><p>Favorite means the side with the highest estimated chance across the books. This can be less than 50% in a three-way market. In View prices, the shortest odds mark that book’s favorite. At +150, a $30 win earns $45 profit. At −150, it earns $20. Total return also includes the $30 stake.</p>
     <h3>Compare the rankings</h3><p><b>Best chance</b> ranks by estimated win probability above your target. <b>Highest payout</b> ranks by total return including stake. <b>Best value</b> ranks by estimated average net, which can still be negative.</p>
     <h3>Read the estimates</h3><p>For each event, Moonshot converts each price to an implied probability and divides by the sum across outcomes to remove the book’s margin proportionally. It averages across available books, sometimes just one, then multiplies across legs assuming independence. Correlation, market bias and stale prices can distort these estimates.</p>
     <p>Break-even chance equals stake divided by gross return. Average net equals estimated chance times gross return minus stake. Neither measure predicts the outcome of a ticket.</p>
     <h3>Know the limits</h3><p>Large searches use an approximation for chance and value. Maximum payout remains exact for the supplied prices under this model. Books may reject a combination, change odds or cap a payout. The model assumes every leg settles with no voids. There is no betting or account integration.</p>
     <p>Demo events and books are fictional. Paper tickets stay on this device. Live data requires a key from The Odds API on the host only. Guests join with an invite code.</p>
-    <h3>Group rooms</h3><p>Only the host can refresh prices. Updates share all loaded events and books, regardless of filters. PeerJS connects the group over WebRTC. The signaling service and network peers may learn IP addresses. Share codes only with people you trust. Leaving ends the session on this device.</p>
+    <h3>Hosted rooms</h3><p>Share the private MS2 invite only with your group. Anyone with it can request updates. The service encrypts the provider key, limits each room to 100 refresh credits and closes access after seven days. Save your private ADM code to revoke and delete the room earlier.</p>
+    <h3>Direct rooms</h3><p>Only the host can refresh prices. Updates share all loaded events and books, regardless of filters. PeerJS connects the group over WebRTC. The signaling service and network peers may learn IP addresses. Share codes only with people you trust. Leaving ends the session on this device.</p>
     <details><summary>Open source notices</summary>${$('licenses').innerHTML}</details>`);
 }
 const rooms=MoonRooms.create({
@@ -257,7 +315,7 @@ const rooms=MoonRooms.create({
     received=true;
     sync(board.events,board.kind,board.updatedAt,[],first);
     if(first){
-      close();nav('optimizer');
+      close();nav('board');
       notify(board.kind==='Demo'?'Joined a fictional demo room':'Joined the shared odds board');
     }
   },
@@ -281,8 +339,8 @@ function sync(next,source,when,notices,reset=false){
   books=keepAllBooks?allBooks():allBooks().filter(v=>books.includes(v));
   sports=keepAllSports?allSports():allSports().filter(v=>sports.includes(v));
   if($('modal').open&&$('format'))close();
-  if(page==='board')board();
-  summary();run();
+  if(reset)MoonDraft.clear();
+  scheduleStart();summary();run();refreshPanels();
 }
 function stopAuto(){
   clearTimeout(autoTimer);
@@ -324,7 +382,71 @@ async function refreshRoom(automatic=false){
     if(id===rooms.status()?.code){refreshing=false;roomStatus();}
   }
 }
+function cloudDetails(info){
+  const kind=info.remaining==null?'Fictional demo':info.remaining+' of 100 refresh credits left';
+  return `${kind} · Expires ${moment(info.expires)}`;
+}
+function cloudBanner(){
+  html('room',icon('orbit')+'Hosted room');$('room').classList.add('connected');
+  $('roomBanner').hidden=false;
+  const wait=hosted.next>Date.now()?'Shared cache until '+moment(hosted.next)+'. ':'';
+  const price=hosted.cost?'Up to '+hosted.cost+' credits per fresh board. ':'';
+  html('roomBanner',`<div class="flex"><strong>${esc(cloudDetails(hosted))}</strong><small>As of ${updated}. ${esc(wait)}${esc(price)}${esc(roomMessage)}</small></div>
+    <div class="inline">${roomBusy?'<button disabled>Updating…</button>':btn('cloudRefresh','Refresh','rotate-ccw')}${btn('room','Details')}</div>`);
+}
+async function fetchHosted(code){
+  if(roomBusy)return;
+  const previous=hosted;
+  roomBusy=true;roomMessage='';
+  if(hosted)cloudBanner();
+  const input=$('invite');
+  try{
+    const data=await MoonHosted.read(code);
+    if(rooms.status()||hosted!==previous||(!previous&&(!$('modal').open||input!==$('invite'))))return;
+    hosted=data;
+    sync(data.events,data.kind,data.updatedAt,data.warnings,!previous);
+    if(!previous){close();nav('board');}
+    notify(data.kind==='Demo'?'Hosted demo · fictional games':previous?.updatedAt===data.updatedAt?'Still within the shared five-minute cache':'Received hosted pregame odds');
+  }catch(err){
+    if(previous&&hosted===previous)roomMessage='Refresh failed. Prior prices remain. '+err.message;
+    throw err;
+  }finally{roomBusy=false;if(hosted)cloudBanner();}
+}
+function showInvite(){
+  const data=managed;
+  show('Your hosted room',`<div class="stack"><p>${esc(cloudDetails(data))}. You can close Moonshot. Anyone with this code can open the room until it expires.</p>
+    <label>Share this invite privately<input readonly spellcheck="false" id="roomCode" value="${esc(data.code)}"></label>${btn('inviteCopy','Copy invite code','copy','primary')}
+    ${data.admin?`<label>Private management code · keep this to yourself<input readonly spellcheck="false" id="adminCode" value="${esc(data.admin)}"></label>
+    <small>Save both codes before closing the app. They only appear on this device until you exit. Use both to revoke access and delete the hosted key. Clearing a local key does not close a room.</small>
+    ${btn('adminCopy','Copy management code','copy')}`:'<small>The fictional demo lasts 30 minutes and uses no credits.</small>'}
+    <div class="between">${btn('room','Room menu')}${btn('openInvite','Open room','orbit')}</div></div>`);
+}
+async function createHosted(demo){
+  if(roomBusy||hosted||rooms.status())return;
+  if(!demo&&(!sessionKey||kind!=='Live'||!chosen.length||chosen.length>8))throw new Error('Load 1 to 8 leagues first.');
+  roomBusy=true;
+  show('Creating hosted room','<p>Keep this window open until your private codes appear.</p>');
+  $('modal').querySelector('[data-action="close"]').disabled=true;
+  try{
+    managed=await MoonHosted.create(demo?'':sessionKey,chosen,region.split(','));
+    showInvite();
+  }finally{
+    roomBusy=false;
+    const button=$('modal').querySelector('[data-action="close"]');
+    if(button)button.disabled=false;
+  }
+}
+function leaveHosted(){
+  hosted=null;received=false;roomMessage='';close();roomStatus();load(MoonOdds.demo(),'Demo');
+}
+function revokeDialog(){
+  show('Close a hosted room',`<div class="stack"><p>Revoke access for everyone and remove the hosted credential and board. This cannot be undone.</p>
+    <label>Private invite<input id="revokeCode" autocomplete="off" spellcheck="false" value="${esc(hosted?.code||managed?.code||'')}" placeholder="MS2-…"></label>
+    <label>Private management code<input id="revokeAdmin" type="password" autocomplete="off" value="${esc((!hosted||managed?.code===hosted.code)?managed?.admin||'':'')}" placeholder="ADM-…"></label>
+    <div class="between">${btn('room','Cancel')}${btn('revoke','Revoke room','x','primary')}</div></div>`);
+}
 function roomStatus(){
+  if(hosted)return cloudBanner();
   const s=rooms.status(),isHost=s?.role==='host';
   const label=s?(s.connected?(isHost?'Hosting · '+s.count:'Joined room'):'Connecting…'):'Group room';
   html('room',icon('orbit')+label);
@@ -341,17 +463,32 @@ function roomStatus(){
   if($('roomDialog')&&$('modal').open)room();
 }
 function room(){
+  if(hosted){
+    const owner=managed?.code===hosted.code;
+    show('Hosted group room',`<div class="stack"><p>${esc(cloudDetails(hosted))}. Your group can refresh the shared board even when the host is offline. Prices refresh on request.</p>
+    <label>Private invite code<input readonly spellcheck="false" id="roomCode" value="${esc(hosted.code)}"></label>
+    ${btn('inviteCopy','Copy invite code','copy','primary')}
+    ${owner&&managed.admin?btn('showInvite','View management code'):''}
+    <div class="between">${btn('leaveHosted','Leave room','x')}${hosted.kind==='Live'?btn('revokeDialog','Revoke access'):''}</div>
+    <small>Leaving only disconnects this device. Closing a live room requires the management code.</small></div>`);
+    return;
+  }
   const s=rooms.status();
   const intro=`<div id="roomDialog" class="stack">${roomMessage?'<div class="note alert" role="status">'+esc(roomMessage)+'</div>':''}`;
   if(!s){
     const canHost=kind==='Live'&&sessionKey&&chosen.length;
+    const cloud=canHost&&chosen.length<=8?
+      `<p>Stores an encrypted copy of your provider key on Moonshot’s service for invite-only access. Shares your ${chosen.length} selected league(s) for seven days. Up to ${chosen.length*region.split(',').length} credits per refresh, capped at 100 for this room. Refreshes within five minutes share a cache.</p>${btn('createHosted','Create hosted room','radio','primary')}`:
+      `<p>Guests can refresh prices while your computer is off. Load 1 to 8 leagues with your key, then return here to create a room.</p>${btn('data','Load live odds','radio','primary')}`;
     const hosting=canHost?
       `<p>Share all ${events.length} loaded events and their prices. Keep this window open while your group is connected. Only your refreshes use credits.</p>${btn('host','Host live room','radio','primary')}`:
       `<p>Only the host needs a key. Load upcoming games from The Odds API, then return here to start a live room. Keep the host window open.</p><div class="inline">${btn('data','Load live odds','radio','primary')}${kind==='Demo'?btn('host','Host demo','flask-conical'):''}</div>`;
     show('Group room',intro+`<label>Invite code<input id="invite" autocomplete="off" autocapitalize="none" maxlength="64" spellcheck="false" placeholder="Paste a code from your host"></label>
       ${btn('join','Join room','orbit','primary')}
-      <div><hr><h3>Host a room</h3>${hosting}</div>
-      <div id="roomNotice">Up to eight guests. Your key, filters and paper tickets stay private. Rooms use PeerJS and WebRTC. Network addresses may be visible to connected peers and services. Only join or invite people you trust.</div></div>`);
+      <div class="hosted-info"><h3>Host while offline</h3>${cloud}</div>
+      <div class="inline">${managed&&managed.expires>Date.now()?btn('showInvite','My last invite','ticket'):btn('demoHosted','Try hosted demo','flask-conical')}${btn('revokeDialog','Revoke a room')}</div>
+      <details><summary>Host directly from this device</summary>${hosting}
+      <div id="roomNotice">Up to eight guests. Your key, filters and paper tickets stay private. Rooms use PeerJS and WebRTC. Network addresses may be visible to connected peers and services. Only join or invite people you trust.</div></details></div>`);
     return;
   }
   if(!s.connected){
@@ -370,7 +507,28 @@ function room(){
 const actions={
   room,
   host(){roomMessage='';if(kind==='Demo')snapshotAt=Date.now();return rooms.host({events,kind,updatedAt:snapshotAt});},
-  join(){const code=$('invite').value;roomMessage='';return rooms.join(code);},
+  join(){
+    const code=$('invite').value.trim();roomMessage='';
+    if(roomBusy)return;
+    if(/^MS2-/i.test(code))return fetchHosted('MS2-'+code.slice(4).toLowerCase());
+    return rooms.join(code);
+  },
+  showInvite,leaveHosted,revokeDialog,
+  async revoke(){
+    const code=$('revokeCode').value.trim();
+    await MoonHosted.revoke(code,$('revokeAdmin').value.trim());
+    if(managed?.code===code)managed=null;
+    if(hosted?.code===code)leaveHosted();else close();
+    notify('Room closed. Hosted key removed.');
+  },
+  adminCopy:async()=>{
+    const field=$('adminCode');field.select();
+    try{await navigator.clipboard.writeText(field.value);$('contents').querySelector('[data-action=adminCopy]').textContent='Code copied';}
+    catch{$('error').textContent='Select and copy the management code.';}
+  },
+  createHosted:()=>createHosted(false),demoHosted:()=>createHosted(true),
+  openInvite(){if(hosted)return close();room();$('invite').value=managed.code;return fetchHosted(managed.code);},
+  cloudRefresh:()=>fetchHosted(hosted.code),
   async inviteCopy(){
     const input=$('roomCode');input.select();
     try{await navigator.clipboard.writeText(input.value);$('contents').querySelector('[data-action=inviteCopy]').textContent='Code copied';}
@@ -379,7 +537,17 @@ const actions={
   leave(){close();rooms.end();},
   dismissRoom(){roomMessage='';roomStatus();},
   refreshRoom:()=>refreshRoom(false),
-  page:nav,filters,apply,help,close,data,copy,save,history,
+  page:nav,filters,apply,help,close,data,copy:()=>copy(),save:()=>save(),history,
+  editTicket(){openDraft(selectedTicket().legs,settings.stake);},
+  favorites(){
+    $('query').value='';
+    for(const row of $('leagues').children){
+      row.hidden=false;
+      const field=row.querySelector('input');
+      field.checked=priorityIndex(catalog[+field.value].key)<99;
+    }
+    cost();
+  },
   all(){ $('target').value='0';run(); },
   back(){nav('optimizer');},
   mode(value){mode=value;selected=0;render();$('ranks').scrollTop=0;},
@@ -393,7 +561,10 @@ const actions={
   'run-example'(){return replay(example,'Fictional example');},
   import(){$('import').click();},
   demo(){load(MoonOdds.demo(),'Demo');},
-  clear(){sessionKey='';catalog=[];chosen=[];data();},
+  async clear(){
+    if(window.moonKey)await window.moonKey.clear();
+    remember=false;restoring=false;sessionKey='';catalog=[];chosen=[];data();notify('Local key cleared');
+  },
   catalog:()=>request('catalog'),live:()=>request('live')
 };
 document.addEventListener('click',async ev=>{
@@ -409,7 +580,7 @@ document.addEventListener('change',async ({target:el})=>{
       write(records.map((r,i)=>i===Number(el.dataset.result)?{...r,status:el.value}:r));tracker();
     }
     if((el.name==='league'||el.id==='region')&&$('cost'))cost();
-    if(el.id==='objective')$('replay').textContent='';
+    if(el.id==='objective'){replayNumber++;$('replay').textContent='';}
     if(!['historical','import'].includes(el.id))return;
     const file=el.files[0];if(!file)return;
     el.value='';$('error').textContent='';
@@ -430,6 +601,7 @@ document.addEventListener('input',({target:el})=>{
     $('prompt').innerHTML='<p class="note">Select Find parlays to compare the new settings.</p>';
   }
 });
+$('modal').addEventListener('cancel',event=>{if(roomBusy&&$('dialogtitle')?.textContent==='Creating hosted room')event.preventDefault();});
 $('modal').addEventListener('close',()=>{if(!$('modal').open)html('contents','');});
 $('params').addEventListener('submit',ev=>{ev.preventDefault();run();});
 html('help',icon('circle-help'));
@@ -437,5 +609,17 @@ roomStatus();
 window.addEventListener('pagehide',()=>rooms.end());
 html('optimize',icon('search')+' Find parlays');
 html('legs',Array.from({length:11},(_,i)=>`<option value="${i+2}" ${i===6?'selected':''}>${i+2} legs</option>`).join(''));
+MoonDraft.mount($('board'),panelOptions);
+MoonPicks.mount($('picks'),panelOptions);
 load(events,'Demo');
+if(window.moonKey){
+  window.moonKey.load().then(key=>{
+    if(!restoring||!key||sessionKey)return;
+    remember=true;
+    if($('api')?.value)return;
+    sessionKey=key;
+    if($('api')){$('api').value=key;$('rememberKey').checked=true;}
+    notify('Saved key ready. Choose leagues in Odds source.');
+  }).catch(()=>notify('Could not unlock the saved key. Check secure storage.')).finally(()=>restoring=false);
+}
 })();

@@ -1,0 +1,86 @@
+.draft-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,32%);align-items:start;gap:20px}
+.draft-main,.draft-aside{min-width:0}
+.draft-filters{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 18px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.draft-tab,.draft-sports{color:#c5ccd5;font-size:13px;border-radius:9px;background:var(--panel);border:1px solid var(--line);padding:10px 13px}
+.draft-tab span{font-weight:450;color:var(--dim)}
+.draft-tab[aria-pressed=true],.draft-tab[aria-pressed=true]:hover,.draft-sports.active{background:#25311f;color:var(--acid);border-color:#53683c}
+.draft-tab[aria-pressed=true] span{color:var(--acid)}
+.draft-sports{max-width:165px;padding-right:8px}
+.draft-controls{margin-bottom:14px}
+.draft-guide{font-size:12px;color:var(--dim);line-height:1.65;margin:-6px 0 16px}
+.draft-guide strong{color:var(--acid)}
+.draft-guide details{display:inline;margin:0 0 0 6px}
+.draft-guide summary{display:inline;color:var(--ink);font-weight:540;text-decoration:underline;text-underline-offset:3px;font-size:12px}
+.draft-guide p{margin:5px 0 10px}
+.draft-search{display:flex;align-items:center;color:var(--dim);padding-left:12px;background:var(--panel);border:1px solid #373b42;border-radius:9px;min-width:0;width:min(315px,100%)}
+.draft-search input{width:100%;border:none;border-radius:0;background:transparent;outline:none;padding:11px 9px 11px 0;color:var(--ink)}
+.draft-search:focus-within{border-color:var(--acid)}
+.draft-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(321px,100%),1fr));gap:12px;align-items:start}
+.draft-grid>.empty{grid-column:1/-1}
+.draft-game{padding:14px;border-radius:13px}
+.draft-game .tag{max-width:52%;display:inline-block;color:#d9e6fa;background:#252d38}
+.draft-game .between small{text-align:right}
+.draft-options{margin:12px 0;display:grid;gap:5px}
+.draft-option{display:grid;grid-template-columns:minmax(0,1fr) minmax(40px,.43fr) minmax(47px,auto) 16px;align-items:center;overflow-wrap:anywhere;text-align:left;gap:8px;min-height:45px;padding:10px;background:#21242a;border:1px solid #30353b}
+.draft-team{font-weight:600}
+.draft-game .draft-option{grid-template-columns:minmax(0,1fr) minmax(80px,39%) 15px;gap:7px}
+.draft-option .draft-pay{text-align:right;font-size:13px}
+.draft-option .draft-pay small{margin-left:3px}
+.draft-caption,.book-favorite{display:block;margin-top:4px;color:#b3bcc6;font-size:11px;font-weight:460}
+.draft-caption em{font-style:normal}
+.favorite-label,.book-favorite{color:var(--acid);font-weight:620}
+.side-label{display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 6px;font-size:10.5px;font-weight:570;border-radius:5px;color:#b9c3cf;background:#292e35}
+.side-label.favorite-label{color:var(--acid);background:#283420}
+.draft-option small{font-size:11px;text-align:right;font-weight:440}
+.draft-option b,.draft-pick b{font-weight:600;text-align:right}
+.draft-option b{color:var(--mint)}
+.draft-option .icon{width:15px;height:15px;color:var(--dim)}
+.draft-option[aria-pressed=true],.draft-option[aria-pressed=true]:hover{background:#24311f;color:var(--ink);border-color:#6f8950}
+.draft-option[aria-pressed=true] b,.draft-option[aria-pressed=true] .icon{color:var(--acid)}
+.draft-game details{margin:0}
+.draft-game summary{display:flex;align-items:center;justify-content:space-between;list-style:none;font-size:12px;padding:1px 0;color:var(--dim)}
+.draft-game summary::-webkit-details-marker{display:none}
+.draft-game summary:hover{color:var(--ink)}
+.draft-game details[open] .icon{transform:rotate(180deg)}
+.draft-game th,.draft-game td{font-size:12px;padding:9px 4px}
+.draft-load{margin:16px auto 0;display:flex}
+.draft-aside{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#53595d transparent}
+.draft-aside .section{padding:16px 18px}
+.draft-aside .hero{padding:16px 18px;background-size:auto,auto 126px,auto}
+.draft-aside .total{font-size:clamp(25px,2.6vw,34px)}
+.draft-aside .stats{padding:14px 18px}
+.draft-aside .stats>*{min-width:0;overflow-wrap:anywhere}
+.draft-aside .stats b{font-size:15px}
+.draft-aside .stats small{font-size:11px}
+.draft-aside .row{overflow-wrap:anywhere}
+.draft-aside .inline{margin-top:14px}
+.draft-aside .inline button{font-size:12px;padding:10px;white-space:nowrap;min-width:max-content}
+.draft-size{font-weight:480;margin-left:3px;letter-spacing:-.01em}
+.draft-stake{display:flex;align-items:center;gap:22px;justify-content:space-between;margin-top:13px}
+.draft-stake .control{height:38px;width:56%}
+.draft-placeholder{text-align:center;border-top:1px solid var(--line);padding:25px 6px 16px;display:grid;justify-items:center;gap:8px}
+.draft-placeholder .icon{width:32px;height:32px;color:var(--acid);margin-bottom:5px}
+.draft-pick{display:grid;grid-template-columns:minmax(0,1fr) auto 32px;align-items:center;gap:8px;font-size:13px;overflow-wrap:anywhere}
+.draft-pick+.draft-pick{border-top:1px solid var(--line);padding-top:11px;margin-top:11px}
+.draft-pick small{display:block;margin-top:3px}
+.draft-pick strong{font-weight:560}
+.draft-other{overflow-wrap:anywhere;padding:8px 0 0;font-size:12px}
+.draft-other summary{font-weight:540;color:var(--ink)}
+.draft-other .between{margin-top:7px}
+.draft-other b{font-weight:590}
+.draft-issue{margin:0 16px}
+.draft-jump,.draft-back{display:none}
+@media(max-width:1100px){.draft-layout{gap:14px}.draft-filters{gap:6px}.draft-tab,.draft-sports{padding:9px 11px;font-size:12px}}
+@media(max-width:840px){
+ .draft-layout{grid-template-columns:1fr}
+ .draft-aside{position:static;max-height:none;overflow:visible}
+ .draft-jump{display:flex;position:sticky;bottom:12px;margin-top:12px;width:100%;min-height:44px;box-shadow:0 4px 18px #0006}
+ .draft-back{display:flex}.draft-sports{max-width:143px}
+}
+@media(max-width:500px){
+ .draft-tab,.draft-sports{padding:9px 10px}
+ .draft-game{padding:12px}
+ .draft-search{width:100%}
+ .draft-option{gap:6px;padding:9px}
+ .draft-aside .stats,.draft-aside .section{padding:14px}
+}

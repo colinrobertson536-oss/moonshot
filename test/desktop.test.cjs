@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { endpoint, request } = require('../desktop/odds-bridge.cjs');
+const { endpoint, request, roomRequest } = require('../desktop/odds-bridge.cjs');
 const { readZip, writeZip, pack, unpack } = require('../desktop/zip.cjs');
 const { makeIcons } = require('../desktop/icons.cjs');
 
@@ -43,6 +43,56 @@ test('desktop bridge rejects malformed requests, oversized or sensitive results'
   await assert.rejects(request(url, 'dummy', async () => Response.json({ error: 'dummy' })), /Could not retrieve/);
   await assert.rejects(request(url, 'dummy', async () =>
     Response.json([], { headers: { 'content-length': '13000000' } })), /Could not retrieve/);
+});
+
+const code = 'MS2-' + 'a1'.repeat(16);
+const admin = 'ADM-' + '2b'.repeat(16);
+const creation = {action: 'create', apiKey: 'dummy', leagues: ['basketball_nba'], regions: ['us', 'us2']};
+
+test('only the fixed room service receives validated actions, including error responses', async () => {
+  for (const payload of [creation, {action: 'demo'}, {action: 'read', code}, {action: 'revoke', code, admin}]) {
+    const result = await roomRequest(payload, async (url, options) => {
+      assert.equal(url, 'https://moonshot-rooms-536.elephantfoot123.chatgpt.site/room');
+      assert.deepEqual(options.headers, { 'Content-Type': 'text/plain;charset=UTF-8' });
+      assert.equal(options.method, 'POST');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.referrerPolicy, 'no-referrer');
+      assert.ok(options.signal instanceof AbortSignal);
+      assert.deepEqual(JSON.parse(options.body), payload);
+      assert.ok(Buffer.byteLength(options.body) <= 4096);
+      return payload.action === 'read'
+        ? Response.json({error: 'Expired'}, {status: 410})
+        : Response.json({ok: true});
+    });
+    assert.deepEqual(result, payload.action === 'read' ? {error: 'Expired'} : {ok: true});
+  }
+});
+
+test('room requests reject arbitrary fields and malformed or excessive data before sending', async () => {
+  let attempts = 0;
+  for (const payload of [
+    null, [], {}, { action: 'read', code: 'MS2-x' }, { action: 'read', code, admin },
+    { action: 'delete', code }, { action: 'demo', apiKey: 'dummy' },
+    { action: 'revoke', code, admin: code }, { action: 'revoke', code, admin, extra: 'x' },
+    { ...creation, url: 'https://example.invalid' }, { ...creation, apiKey: 'a\nb' },
+    { ...creation, regions: ['not_allowed'] }, { ...creation, leagues: ['../'] },
+    { ...creation, leagues: [] }, { ...creation, leagues: Array(10) },
+    { ...creation, leagues: Array(100).fill('a'.repeat(100)) }
+  ]) await assert.rejects(roomRequest(payload, () => { attempts++; }), /^Error: Invalid room request\.$/);
+  assert.equal(attempts, 0);
+});
+
+test('room transport bounds declared and streamed bytes and never forwards exception details', async () => {
+  const secret = {action: 'revoke', code, admin};
+  for (const send of [
+    async () => { throw new Error(JSON.stringify(secret)); },
+    async () => Response.json({ok: true}, {headers: {'content-length': '5242881'}}),
+    async () => Response.json({huge: 'x'.repeat(5 * 1024 * 1024)}),
+    async () => new Response('a sensitive error ' + admin),
+    async () => Response.json([admin])
+  ]) await assert.rejects(roomRequest(secret, send), /^Error: Could not reach the room service\.$/);
 });
 
 test('packaging preserves compressed files, executable bits and Mac framework symlinks', () => {

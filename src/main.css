@@ -158,3 +158,23 @@ tr:last-child td{border:0}
   .brand{font-size:17px}.brand img{width:24px;height:24px}.bar .actions{gap:4px}
 }
 @media(max-width:380px){.brand img{display:none}#source>.icon{display:none}#room,#source{padding:6px}}
+#nav button{white-space:nowrap;padding-inline:11px}
+#roomDialog input[type=checkbox]{width:auto}
+#roomDialog .hosted-info{border-radius:12px;background:#1c2320;padding:16px;border:1px solid #374334}
+#roomDialog .hosted-info p{margin:8px 0 14px}
+#leagues .priority{color:var(--acid)}
+#picker .between{margin-bottom:10px}
+.ticket-edit{width:100%;margin-top:14px}
+@media(max-width:1260px){
+  .bar{flex-wrap:wrap;padding-top:14px}#nav{order:3;width:100%;justify-content:center;margin-top:8px}
+  #nav button{flex:1;padding:14px 5px}
+}
+@media(max-width:700px){
+  #nav{gap:0}#nav button{font-size:12px;gap:6px;flex-direction:column;padding:10px 1px}
+  #nav button[aria-current]:after{left:4px;right:4px}
+}
+@media(max-width:480px){
+  #nav button{font-size:11px}#nav button .icon{display:block;width:16px;height:16px}
+  .bar{gap:4px}.bar .actions{margin-left:auto}#source>.icon{display:none}
+}
+@media(max-width:370px){#nav button{font-size:10px}#room,#source{font-size:11px}}

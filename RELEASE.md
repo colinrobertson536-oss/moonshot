@@ -1,10 +1,8 @@
-**Invite-only group rooms** let one host share current pregame lines with up to eight guests. Everyone uses their own filters, optimizer and local paper tracker.
+**Moonshot 1.2** adds a ticket builder, favorite and underdog labels, single-pick profits in dollars, a local screenshot reader and a two-ticket calculator. Picks & hedges includes a 75%+ market screen and a near-10× return search. Outcomes are uncertain and a second bet can also lose.
 
-1. The host opens **Demo data**, uses their own [The Odds API](https://the-odds-api.com/) key to load odds and selects **Group room → Host live room**.
-2. Guests open **Group room**, paste the private invite code and select **Join room**. They need no API key.
-3. The host keeps the app open and controls updates. Manual refresh is the default. Optional five-minute refreshes run up to six times and use the host's allowance. Rooms expire after 30 minutes without an update.
+**Hosted rooms** work with the host computer off. Open **Demo data**, load 1–8 leagues with your [The Odds API](https://the-odds-api.com/) key, then choose **Group room → Create hosted room**. Desktop apps can remember the key securely. Creating a room stores an encrypted copy on the service.
 
-Choose **Host demo** to try it with fictional prices. Only share codes with trusted friends. The encrypted WebRTC connection may expose network addresses to peers. The provider key stays private.
+Share only the MS2 invite. Keep the ADM management code private for revocation. Guests need no key. Rooms expire after seven days with a shared five-minute cache and a cap of 100 credits per room. Prices are pregame only. Try **Group room → Try hosted demo** without a key.
 
 | Device | Download and launch |
 | --- | --- |

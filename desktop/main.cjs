@@ -1,8 +1,9 @@
 'use strict';
-const { app, BrowserWindow, Menu, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, safeStorage } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { request } = require('./odds-bridge.cjs');
+const { request, roomRequest } = require('./odds-bridge.cjs');
+const { providerKeyStore, registerProviderKey } = require('./provider-key.cjs');
 
 const file = path.resolve(__dirname, '..', 'dist', 'Moonshot.html');
 const localURL = pathToFileURL(file).href;
@@ -39,6 +40,8 @@ function openWindow() {
       for (let n = 0; n < 120; n++) {
         const ready = await main.webContents.executeJavaScript(
           "typeof window.moonFetch === 'function' && typeof window.require === 'undefined' && " +
+          "typeof window.moonRoom === 'function' && " +
+          "['load','save','clear'].every(op => typeof window.moonKey?.[op] === 'function') && " +
           "typeof window.Peer === 'function' && typeof window.MoonRooms.create === 'function' && " +
           "typeof window.RoomCodec.derive === 'function' && Boolean(document.getElementById('room')) && " +
           "Boolean(document.querySelector('#ranks .rank[aria-pressed=true]'))"
@@ -72,14 +75,24 @@ app.whenReady().then(() => {
       event.preventDefault();
     }
   });
-  ipcMain.handle('odds:get', (event, url, key) => {
+  function allowLocalApp(event) {
     const frame = event.senderFrame;
     if (!main || !frame || event.sender !== main.webContents ||
         frame !== main.webContents.mainFrame || !isApp(frame.url)) {
       throw new Error('Unknown request source.');
     }
+  }
+  ipcMain.handle('odds:get', (event, url, key) => {
+    allowLocalApp(event);
     return request(url, key);
   });
+  ipcMain.handle('room:request', (event, payload) => {
+    allowLocalApp(event);
+    return roomRequest(payload);
+  });
+  registerProviderKey(ipcMain, allowLocalApp, providerKeyStore({
+    profile: app.getPath('userData'), safeStorage
+  }));
   const mac = process.platform === 'darwin';
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([
     { role: 'appMenu' }, { role: 'editMenu' },
