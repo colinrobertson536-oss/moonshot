@@ -1,3 +1,5 @@
+**Moonshot 1.5.1** adds **Tracker → Import JSON** for paper tickets. Review new tickets and skipped duplicates before confirming. Your saved tickets and results stay intact. Open the desktop app with `--tracker` to check tickets without spending odds credits on startup.
+
 **Moonshot 1.5.0** adds **Free Money · Paper simulation**. Compare upcoming favorites with three or more complete price quotes. Each card shows the implied probability, estimated loss risk, full downside and possible profit. Filters include sport, date, estimated win chance and positive modeled value. A high win rate can still lose money. Choose **Track on paper** to follow a hypothetical single in Tracker.
 
 Moonshot tracks paper wins and losses automatically. Choose **Track ticket** in Builder or Optimizer. **Tracker** checks ESPN for final results when Moonshot opens and every 15 minutes for recent games while open. No additional keys or odds credits are needed. Older tickets that lack start times have a **Set dates** option when their picks can be identified.

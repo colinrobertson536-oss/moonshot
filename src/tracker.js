@@ -7,6 +7,64 @@
   const stamp=value=>new Date(value).toLocaleString('en-US',{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   function create({$,html,esc,btn,icon,metric,money,moment,sign,read,board,write,notify,show,close,report}){
     let enabled=true,busy=false,last='',generation=0,repeat=false;
+    let preview=null,reading=0,lastBatch=null;
+    const ticketLabel=r=>{
+      const leg=r.legs?.[0];
+      if(r.picks.length>1)return r.book+' · '+r.picks.length+' picks';
+      return leg?.outcomes?.[leg.index]||r.picks[0];
+    };
+    const localStart=r=>{
+      const leg=r.legs?.[0];
+      return leg?.start?moment(leg.start):leg?.date?iso(leg.date)+' ET':r.book;
+    };
+    const identity=r=>JSON.stringify([r.created,r.book,r.picks,r.stake,r.gross]);
+    function batchPanel(records){
+      if(!lastBatch)return '';
+      const items=[];
+      records.forEach((r,i)=>{
+        if(!lastBatch.has(identity(r)))return;
+        items.push(`<button class="batch-row" data-action="showImported" data-idx="${i}">
+          <span><b>${esc(ticketLabel(r))}</b><small>${esc(localStart(r))} · ${esc(r.status)}</small></span>
+          <span><b>${money(r.gross)}</b><small>${Number.isFinite(r.probability)?esc(MoonPricing.percent(1-r.probability))+' est. loss':'Return'}</small></span>${icon('chevron-right')}</button>`);
+      });
+      if(!items.length)return '';
+      return `<details class="panel batch-results" open><summary>Last import · ${items.length} paper ${items.length===1?'ticket':'tickets'}</summary>
+        <p class="hint">Local start times · Total return includes the paper stake. Select a ticket to see its picks.</p>
+        <div class="batch-grid">${items.join('')}</div></details>`;
+    }
+    function previewImport(text,name){
+      const current=read();
+      const result=MoonTrackerImport.merge(current,text);
+      const {added,duplicates,records}=result;
+      preview=added?{text,name,added,duplicates}:null;
+      const count=added===1?'1 ticket':added+' tickets';
+      const list=records.slice(0,Math.min(added,10)).map(r=>
+        `<li><span>${esc(ticketLabel(r))}<small>${esc(localStart(r))} · ${esc(r.status)}</small></span><b>${money(r.stake)}</b></li>`).join('');
+      show(added?'Review paper tickets':'No new tickets',
+        `<p id="previewCounts">${esc(name)} · ${added} new · ${duplicates} duplicate${duplicates===1?'':'s'} skipped</p>
+        <p>${current.length} saved now · ${records.length} after import. Your existing picks and results stay intact.</p>
+        ${added?`<ul class="ticket-preview">${list}</ul>
+        ${added>10?`<small>Showing the first 10 of ${added} tickets.</small>`:''}
+        <p>Paper stakes only. Imported results stay manual. Open picks are eligible for your normal score checks.</p>
+        <div class="row">${btn('close','Cancel')}${btn('mergeTracker','Import '+count,'upload','primary')}</div>`:
+        btn('close','Done')}`);
+    }
+    async function selectFile(){
+      const input=$('trackerFile'),file=input.files?.[0];
+      if(!file)return;
+      input.value='';
+      const current=++reading;
+      preview=null;
+      try{
+        if(file.size>MoonTrackerImport.maxBytes)throw new Error('Choose a Tracker JSON file of 4 MB or less.');
+        const text=await file.text();
+        if(current!==reading||$('tracker').hidden||$('modal').open)return;
+        previewImport(text,file.name);
+      }catch(error){
+        if(current!==reading)return;
+        show('Import unavailable',`<p>${esc(error.message)}</p><p>No changes were made to the Tracker. Choose a Moonshot Tracker JSON export.</p>${btn('close','Done')}`);
+      }
+    }
     try{enabled=localStorage.getItem(prefsKey)!=='off';}catch{}
     const hasDates=r=>r.legs.some(leg=>leg?.legacy&&results.supported(leg));
     const needsDate=r=>r.legs.some(leg=>leg?.legacy&&results.supported(leg)&&!leg.date);
@@ -61,8 +119,8 @@
       const open=new Set([...$('tracker').querySelectorAll('[data-ticket][open]')].map(d=>+d.dataset.ticket));
       const expanded=$('scoreInfo')?.open;
       const canCheck=records.some(r=>results.active(r)&&r.legs.some(l=>results.supported(l)&&!l.final&&(!l.legacy||l.date)));
-      html('tracker',`<div class="heading"><div><h1>Paper tracker</h1><p class="muted">Hypothetical tickets saved on this device</p></div>
-        <div class="row">${btn('history','Backtest','flask-conical')}${records.length?btn('export','Export JSON','download'):''}</div></div>
+      html('tracker',`<div class="heading"><div><h1>Paper tracker</h1><p class="muted">${records.length} paper ${records.length===1?'ticket':'tickets'} on this device</p></div>
+        <div class="row">${btn('history','Backtest','flask-conical')}${btn('importTracker','Import JSON','upload')}${records.length?btn('export','Export JSON','download'):''}</div></div>
         <div class="panel score-summary">
           <div class="stats">${metric('Open tickets',records.filter(r=>r.status==='Open').length)}${metric('Wins / losses',win.length+' / '+lost.length)}${metric('Settled net',money(net),sign(net))}</div>
           <div class="score-settings">
@@ -75,7 +133,7 @@
             <p>Coverage includes NFL, college football, men’s and women’s college basketball, UFC, NBA, WNBA, MLB and NHL. A verified loss settles a parlay immediately. A win requires every leg to win. Ties, unclear matches and unsupported picks need review.</p>
             <p>Use the result menu to override a ticket. Manual results stay fixed until you resume checks. Open and void tickets are excluded from net. Sportsbook rules and official payouts can differ.</p>
           </details>
-        </div>`+
+        </div>`+batchPanel(records)+
         (records.length?records.map((r,i)=>card(r,i,open.has(i))).join(''):
         `<div class="panel empty">${icon('ticket')}<h2>No paper tickets yet</h2><p class="muted">Choose Track ticket in Builder or Optimizer. Supported picks update when final results are available.</p>${btn('back','Go to optimizer','arrow-right','primary')}</div>`));
       status();
@@ -142,6 +200,25 @@
         ${inputs}<div class="row">${btn('close','Cancel')}${btn('confirmDates','Confirm & check','check','primary',i)}</div>`);
     }
     const actions={
+      importTracker(){$('trackerFile').click();},
+      mergeTracker(){
+        if(!preview||!$('modal').open)return;
+        const {text,name,added,duplicates}=preview;
+        const result=MoonTrackerImport.merge(read(),text);
+        if(result.added!==added||result.duplicates!==duplicates)return previewImport(text,name);
+        write(result.records);
+        lastBatch=new Set(result.records.slice(0,added).map(identity));
+        preview=null;
+        close();
+        $('tracker').querySelectorAll('[data-ticket][open]').forEach(d=>d.open=false);
+        render();window.scrollTo(0,0);
+        notify(added+' paper '+(added===1?'ticket':'tickets')+' added · '+duplicates+' skipped');
+        void check();
+      },
+      showImported(i){
+        const item=$('tracker').querySelector('[data-ticket="'+Number(i)+'"]');
+        if(item){item.open=true;item.closest('article').scrollIntoView({block:'center'});item.querySelector('summary').focus({preventScroll:true});}
+      },
       checkGrades:()=>check(true),
       ticketDates:showDates,
       legToday(i){
@@ -161,6 +238,8 @@
       }
     };
     function start(){
+      $('trackerFile').addEventListener('change',selectFile);
+      $('modal').addEventListener('close',()=>{if(!$('modal').open)preview=null;});
       void check();
       setInterval(()=>void check(),15*60000);
       window.addEventListener('online',()=>void check());

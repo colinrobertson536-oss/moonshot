@@ -48,6 +48,8 @@ Rooms share all loaded markets, even those outside personal filters. Screenshots
 - **Two-bet calculator** shows net outcomes after both stakes. If a $30 ticket loses, a second $30 bet needs +100 or better to cover it when it wins. An unrelated second bet can also lose, for a $60 total loss. An opposite pick on one parlay leg only covers failure of that leg.
 - **Optimizer** ranks tickets by highest return at your chosen stake. Use the 1%–99% minimum estimated hit chance slider or a quick preset. It starts at 50%. Choose singles, parlays or both, then set the leg limit. You can switch to **Best chance** or **Best value** without changing eligibility. **Show more tickets** reveals additional results, up to 1,000 per ranking. Every row is a separate alternative using the full selected stake.
 - **Tracker** shows win and loss counts, net, and final scores. Choose **Track ticket** in Builder or Optimizer. Tickets stay on this device and can be exported as JSON.
+- **Tracker → Import JSON** previews a Moonshot Tracker export before saving anything. It adds missing paper tickets, skips duplicates and preserves existing results. Imported settled results stay manual until you resume automatic checks. Invalid files are rejected as a whole. Use **Odds source** for price snapshots.
+- Launch the desktop app with `--tracker` to open Tracker without the usual live odds refresh. For the standalone HTML file, append `#tracker` to its address. This leaves your saved leagues and normal startup preference unchanged.
 
 ## Free Money · Paper simulation
 

@@ -11,7 +11,7 @@ const peer = read('node_modules/peerjs/dist/peerjs.min.js').split('//# sourceMap
 const script = [peer, odds, 'const workerSource='+JSON.stringify(worker)+';',
   read('src/room-codec.js'), read('src/rooms.js'), read('src/hosted.js'), read('src/pricing.js'),
   read('src/schedule.js'), read('src/mix.js'), read('src/preferences.js'), read('src/startup.js'),
-  read('src/scoreboard.js'),read('src/ticket-legs.js'),read('src/results.js'),read('src/tracker.js'),
+  read('src/scoreboard.js'),read('src/ticket-legs.js'),read('src/results.js'),read('src/tracker-import.js'),read('src/tracker.js'),
   read('src/paper-screen.js'),read('src/paper-view.js'),
   ocr(), read('src/draft.js'), read('src/picks.js'), read('src/slip.js'), read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
 const hash = crypto.createHash('sha256').update(script,'utf8').digest('base64');

@@ -27,14 +27,19 @@ let hosted=null,managed=null,roomBusy=false,remember=true,restoring=true,replayN
 const currentGames=()=>events.filter(e=>kind!=='Live'||Date.parse(e.start)>Date.now());
 const description=()=>kind==='None'?'No odds loaded':sourceName()+' · '+(kind==='Import'?'Saved snapshot':'As of '+updated);
 const key='moonshot.paper.v1';
-let records=[];
+let records=[],savedText=null,storageReadable=false;
 try {
-  const list=JSON.parse(localStorage.getItem(key));
+  savedText=localStorage.getItem(key);
+  const list=JSON.parse(savedText);
   if(Array.isArray(list)){
     // Old versions tagged locally generated tickets with these exact sources.
     records=list.filter(r=>!['Demo data','Room demo','Demo'].includes(r?.source)).map(MoonResults.prepare);
-    if(records.length!==list.length)localStorage.setItem(key,JSON.stringify(records));
+    if(records.length!==list.length){
+      const cleaned=JSON.stringify(records);
+      localStorage.setItem(key,cleaned);savedText=cleaned;
+    }
   }
+  storageReadable=savedText===null||Array.isArray(list);
 } catch {}
 let page='board',mode='payout',selected=0,events=[],kind='None',updated='',warnings=[];
 let books=[],slate={events:[],requiredGroups:[]},lines,settings,decimal=false,lookup,worker,pending=0;
@@ -326,7 +331,13 @@ function sheet(t){
     probability:t.probability,status:'Open',picks:detail(t).map(({e,i})=>`${e.league} · ${e.outcomes[i]} (${e.title}) ${odds(e.odds[t.book][i])} · ${MoonPricing.side(e,i).label}`)};
 }
 function write(list){
-  try{localStorage.setItem(key,JSON.stringify(list));records=list;}catch{throw new Error('Could not save the tracker. Check local storage or export existing records.');}
+  if(!storageReadable)throw new Error('Saved tickets could not be read safely. Your existing data was left untouched.');
+  if(localStorage.getItem(key)!==savedText)throw new Error('Your tracker changed in another window. Reopen Moonshot to load that history before saving.');
+  try{
+    const next=JSON.stringify(list);
+    localStorage.setItem(key,next);
+    savedText=next;records=list;
+  }catch{throw new Error('Could not save the tracker. Check local storage or export existing records.');}
 }
 function tracked(t){
   if(!t)return sheet(selectedTicket());
@@ -898,9 +909,11 @@ const mix=MoonMix.mount($('mix'),choice=>{
 MoonDraft.mount($('board'),panelOptions);
 MoonPicks.mount($('picks'),panelOptions);
 load([],'None');
+const trackerOnly=location.hash==='#tracker';
+if(trackerOnly)nav('tracker');
 paper.start();
 if(window.moonKey){
-  mayAutoLoad=true;
+  mayAutoLoad=!trackerOnly;
   window.moonKey.load().then(key=>{
     if(!restoring||!key||sessionKey)return;
     remember=true;

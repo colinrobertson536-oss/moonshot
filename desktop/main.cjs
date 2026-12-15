@@ -8,6 +8,10 @@ const { providerKeyStore, registerProviderKey } = require('./provider-key.cjs');
 const file = path.resolve(__dirname, '..', 'dist', 'Moonshot.html');
 const localURL = pathToFileURL(file).href;
 const smoke = process.argv.includes('--moonshot-smoke');
+// A shortcut can pass --tracker, or an installer can set the same mode
+// with a fixed, data-free flag while it starts the upgraded app.
+const trackerOnly = !smoke && (process.argv.includes('--tracker') ||
+  require('node:fs').existsSync(path.join(__dirname, '..', 'tracker-only.flag')));
 let main;
 
 function isApp(url) {
@@ -31,7 +35,7 @@ function openWindow() {
   main.webContents.on('will-attach-webview', event => event.preventDefault());
   if (!smoke) main.once('ready-to-show', () => main?.show());
   main.on('closed', () => { main = null; });
-  const loaded = main.loadFile(file);
+  const loaded = trackerOnly ? main.loadFile(file,{hash:'tracker'}) : main.loadFile(file);
   if (smoke) {
     // CI tests the release executable in an isolated temporary profile.
     // No command source, file path or URL is supplied by the caller.
