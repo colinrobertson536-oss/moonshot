@@ -25,13 +25,15 @@
   const matchup = leg => [fold(leg.sportKey), leg.outcomes.slice(0,2).map(fold).sort()];
   const selected = leg => [...matchup(leg), fold(leg.outcomes[leg.index])];
   const cents = value => Math.round((value + value * Number.EPSILON) * 100);
-  function signature(r) {
+  function selectionKey(r) {
     const legs = r.legs ?? MoonTicketLegs.legacy(r);
-    const picks = r.picks.map((pick, i) => {
+    return r.picks.map((pick, i) => {
       const l = legs[i];
       return JSON.stringify(l ? [...selected(l), l.outcomes.length, l.start ? Date.parse(l.start) : l.date || null] : [fold(pick)]);
     }).sort();
-    return JSON.stringify([fold(r.book), cents(r.stake), cents(r.gross), picks]);
+  }
+  function signature(r) {
+    return JSON.stringify([fold(r.book), cents(r.stake), cents(r.gross), selectionKey(r)]);
   }
 
   function readLeg(raw, expected) {
@@ -102,7 +104,7 @@
     return record;
   }
 
-  function merge(existing, rawString) {
+  function parse(rawString) {
     if (typeof rawString !== 'string') throw new Error('Choose a Moonshot tracker JSON file.');
     if (rawString.length > maxBytes || new TextEncoder().encode(rawString).length > maxBytes) {
       throw new Error('Choose a tracker export of 4 MB or less.');
@@ -113,13 +115,109 @@
     if (!Array.isArray(incoming) || !incoming.length || incoming.length > maxTickets) {
       throw new Error('Choose a Moonshot tracker export with 1 to 2,000 tickets.');
     }
+    return incoming;
+  }
+
+  function validate(raw, i) {
+    try { return ticket(raw); }
+    catch (error) { throw new Error('Ticket ' + (i+1) + ' — ' + error.message); }
+  }
+  function requireStake(record, i) {
+    if (!MoonStake.valid(record.stake)) throw new Error('Ticket ' + (i+1) + ' — Use a paper stake of at least $30 in whole cents.');
+  }
+  const mismatch = () => { throw new Error('All 10 original tickets must match exactly and still be open and unchanged.'); };
+
+  // Replacement uses a stricter identity than normal duplicate detection.
+  // Include the saved timestamp, full labels, IDs, quote and source. Never
+  // remove a ticket after a result, a score check, or a manual override.
+  function pristine(raw, record) {
+    if (record.status !== 'Open' || record.manual || !Array.isArray(raw.legs) ||
+        Object.keys(raw).some(k => !Object.hasOwn(record, k)) ||
+        raw.legs.some((l,i) => !l || l.legacy || Object.keys(l).some(k => !Object.hasOwn(record.legs[i], k))) ||
+        raw.implied !== record.implied || raw.loss !== record.loss) mismatch();
+    return JSON.stringify(record);
+  }
+
+  // Find each saved ticket exactly once before constructing a new list.
+  // Preserve the identities and relative order of all other current rows.
+  function detach(records, targets, blocked) {
+    const kept = [], removed = [];
+    const found = new Set();
+    records.forEach((r, i) => {
+      const key = signature(r);
+      if (blocked.has(key)) throw new Error('A ticket in this batch is already in the Tracker.');
+      if (!targets.has(key)) { kept.push(r); return; }
+      if (found.has(key) || pristine(r, ticket(r)) !== targets.get(key)) mismatch();
+      found.add(key);
+      removed.push([i, JSON.stringify(r)]);
+    });
+    if (found.size !== targets.size) mismatch();
+    return {kept, removed};
+  }
+
+  function upcomingParlay(record, i, now) {
+    const prefix = 'Ticket ' + (i+1) + ' — ';
+    const legs = record.legs;
+    if (record.source !== 'Imported odds' || legs.length < 2 ||
+        legs.some(l => !l?.start || l.legacy) || new Set(legs.map(l => l.id)).size !== legs.length) {
+      throw new Error(prefix + 'Choose a parlay from imported odds with at least two different events.');
+    }
+    const age = now - Date.parse(record.priceSnapshot);
+    if (!Number.isFinite(age) || age < 0 || age > 86400000) {
+      throw new Error(prefix + 'Include an odds snapshot from the last 24 hours.');
+    }
+    if (legs.some(l => Date.parse(l.start) <= now)) throw new Error(prefix + 'Every event must still be upcoming.');
+    if (new Set(legs.map(l => new Date(l.start).toDateString())).size !== 1) {
+      throw new Error(prefix + 'All events must start on the same local day.');
+    }
+  }
+
+  function replace(existing, incoming, replaceText, now) {
+    if (!Number.isFinite(now)) invalid('replacement time');
+    const prior = parse(replaceText);
+    if (prior.length !== 10 || incoming.length !== 10) throw new Error('Replacement requires exactly 10 old and 10 new tickets.');
+    const originals = new Map(), replacements = new Map(), picks = new Set();
+    function remember(target, raw, record) {
+      const selection = JSON.stringify(selectionKey(record));
+      if (picks.has(selection)) throw new Error('The two batches must contain distinct selections.');
+      picks.add(selection);
+      target.set(signature(record), pristine(raw, record));
+    }
+    prior.forEach((raw,i) => {
+      const record = validate(raw,i);
+      if (record.source !== 'Imported odds') mismatch();
+      remember(originals, raw, record);
+    });
+    const fresh = incoming.map((raw,i) => {
+      const record = validate(raw,i);
+      requireStake(record,i);
+      upcomingParlay(record,i,now);
+      remember(replacements, raw, record);
+      return record;
+    });
+    const {kept, removed} = detach(existing, originals, replacements);
+    // Keep a private snapshot of precisely the ten verified originals. Undo
+    // takes no external ticket input and cannot bypass the minimum for a new
+    // import. Revalidate the replacement set before restoring any old row.
+    function undo(current) {
+      const {kept:records} = detach(current, replacements, originals);
+      const prepend = Math.max(0, records.length - kept.length);
+      for (const [position, text] of removed) records.splice(position + prepend, 0, JSON.parse(text));
+      return {records, restored:removed.length};
+    }
+    return {records:[...fresh,...kept], added:10, replaced:10, duplicates:0, settled:0, open:10, manual:0, undo};
+  }
+
+  function merge(existing, rawString, {replaceText, now = Date.now()} = {}) {
+    const incoming = parse(rawString);
+    if (replaceText !== undefined) return replace(existing, incoming, replaceText, now);
     const seen = new Set(existing.map(signature)), fresh = [];
+    const historical = new Set(existing.filter(r => r.stake < MoonStake.min).map(signature));
     for (const [i, raw] of incoming.entries()) {
-      let record;
-      try { record = ticket(raw); }
-      catch (error) { throw new Error('Ticket ' + (i+1) + ' — ' + error.message); }
+      const record = validate(raw,i);
       const key = signature(record);
-      if (seen.has(key)) continue;
+      if (seen.has(key) && (record.stake >= MoonStake.min || historical.has(key))) continue;
+      requireStake(record,i);
       seen.add(key);
       fresh.push(record);
     }

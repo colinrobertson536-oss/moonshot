@@ -5,21 +5,53 @@
   const results=MoonResults;
   const iso=day=>day?day.slice(0,4)+'-'+day.slice(4,6)+'-'+day.slice(6):'';
   const stamp=value=>new Date(value).toLocaleString('en-US',{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  function create({$,html,esc,btn,icon,metric,money,moment,sign,read,board,write,notify,show,close,report}){
+  function create({$,html,esc,btn,icon,metric,money,moment,sign,read,board,write,notify,show,close,report,download}){
     let enabled=true,busy=false,last='',generation=0,repeat=false;
-    let preview=null,reading=0,lastBatch=null;
+    let preview=null,reading=0,lastBatch=null,journal=null;
+    const journalKey='moonshot.weekend.backup.v1';
+    const identity=r=>JSON.stringify([r.created,r.book,r.picks,r.stake,r.gross]);
+    try{
+      const saved=JSON.parse(localStorage.getItem(journalKey));
+      if(saved?.packet?.format==='moonshot-weekend-v1'&&Array.isArray(saved.before)){
+        journal=saved;
+        lastBatch=new Set(saved.packet.replacements.map(identity));
+      }
+    }catch{}
     const ticketLabel=r=>{
       const leg=r.legs?.[0];
-      if(r.picks.length>1)return r.book+' · '+r.picks.length+' picks';
+      if(r.picks.length>1)return r.legs?.every(l=>l?.outcomes?.[l.index])?
+        r.legs.map(l=>l.outcomes[l.index]).join(' + '):r.book+' · '+r.picks.length+' picks';
       return leg?.outcomes?.[leg.index]||r.picks[0];
     };
     const localStart=r=>{
       const leg=r.legs?.[0];
-      return leg?.start?moment(leg.start):leg?.date?iso(leg.date)+' ET':r.book;
+      return leg?.start?moment(leg.start)+r.legs.slice(1).filter(l=>l?.start).map(l=>' · '+new Date(l.start).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})).join(''):
+        leg?.date?iso(leg.date)+' ET':r.book;
     };
-    const identity=r=>JSON.stringify([r.created,r.book,r.picks,r.stake,r.gross]);
+    const backupFile=at=>'Moonshot-before-weekend-'+new Date(at).toISOString().replace(/[:.]/g,'-')+'.json';
+    const weekendBoard=()=>journal?.packet.board;
+    function undoResult(){
+      if(!journal)throw new Error('No saved replacement to undo.');
+      return MoonWeekendBoard.review(journal.before,journal.packet,journal.at).undo(read());
+    }
+    function previewReplacement(packet){
+      const before=read(),at=Date.now();
+      const result=MoonWeekendBoard.review(before,packet,at);
+      const fresh=result.records.slice(0,10);
+      const total=fresh.reduce((n,r)=>n+r.stake,0);
+      const lines=rows=>rows.map(r=>`<li><span>${esc(ticketLabel(r))}<small>${esc(localStart(r))} · ${esc(r.book)}</small></span><b>${money(r.stake)}</b></li>`).join('');
+      preview={packet,at,before,exported:false};
+      show('Review Weekend replacement',`<p id="previewCounts">10 matching imports → 10 new parlays · ${before.length-10} other tickets unchanged</p>
+        <details><summary>Review the 10 imports to archive</summary><ul class="ticket-preview">${lines(packet.previous)}</ul></details>
+        <ul class="ticket-preview">${lines(fresh)}</ul>
+        <p>${money(total)} total paper exposure · ${MoonStake.split(total)}. All 10 could lose. Joint returns are estimates.</p>
+        <p id="backupNote">Export your ${before.length} saved tickets first. A local copy also supports undo until the new tickets are edited or graded.</p>
+        <div class="row">${btn('close','Cancel')}${btn('backupWeekend','Export backup','download')}
+        <button type="button" id="replaceWeekend" class="primary" data-action="replaceWeekend" disabled>Replace 10 tickets</button></div>`);
+    }
     function batchPanel(records){
-      if(!lastBatch)return '';
+      const controls=journal?`<div class="row archive-tools">${btn('backupSaved','Export original backup','download')}${btn('undoPreview','Undo replacement','rotate-ccw')}</div>`:'';
+      if(!lastBatch)return controls;
       const items=[];
       records.forEach((r,i)=>{
         if(!lastBatch.has(identity(r)))return;
@@ -27,13 +59,19 @@
           <span><b>${esc(ticketLabel(r))}</b><small>${esc(localStart(r))} · ${esc(r.status)}</small></span>
           <span><b>${money(r.gross)}</b><small>${Number.isFinite(r.probability)?esc(MoonPricing.percent(1-r.probability))+' est. loss':'Return'}</small></span>${icon('chevron-right')}</button>`);
       });
-      if(!items.length)return '';
-      return `<details class="panel batch-results" open><summary>Last import · ${items.length} paper ${items.length===1?'ticket':'tickets'}</summary>
-        <p class="hint">Local start times · Total return includes the paper stake. Select a ticket to see its picks.</p>
-        <div class="batch-grid">${items.join('')}</div></details>`;
+      if(!items.length)return controls;
+      const weekend=journal&&journal.packet.replacements.every(t=>lastBatch.has(identity(t)));
+      const sameStake=weekend&&journal.packet.replacements.every(t=>t.stake===journal.packet.replacements[0].stake);
+      return `<details class="panel batch-results" open><summary>${weekend?'Weekend':'Last import'} · ${items.length} paper ${weekend?'parlays':items.length===1?'ticket':'tickets'}${sameStake?' · '+money(journal.packet.replacements[0].stake)+' per ticket · '+MoonStake.split(journal.packet.replacements[0].stake):''}</summary>
+        <p class="hint">Local starts · Estimated returns include the stake. Shared games link outcomes. Select a ticket to see its picks.</p>
+        <div class="batch-grid">${items.join('')}</div></details>${controls}`;
     }
     function previewImport(text,name){
       const current=read();
+      if(text.trimStart().startsWith('{')){
+        const packet=JSON.parse(text.replace(/^\uFEFF/,''));
+        if(packet?.format==='moonshot-weekend-v1')return previewReplacement(packet);
+      }
       const result=MoonTrackerImport.merge(current,text);
       const {added,duplicates,records}=result;
       preview=added?{text,name,added,duplicates}:null;
@@ -42,10 +80,11 @@
         `<li><span>${esc(ticketLabel(r))}<small>${esc(localStart(r))} · ${esc(r.status)}</small></span><b>${money(r.stake)}</b></li>`).join('');
       show(added?'Review paper tickets':'No new tickets',
         `<p id="previewCounts">${esc(name)} · ${added} new · ${duplicates} duplicate${duplicates===1?'':'s'} skipped</p>
+        ${added?`<p>Total paper stake · ${MoonStake.split(records.slice(0,added).reduce((total,r)=>total+r.stake,0))}</p>`:''}
         <p>${current.length} saved now · ${records.length} after import. Your existing picks and results stay intact.</p>
         ${added?`<ul class="ticket-preview">${list}</ul>
         ${added>10?`<small>Showing the first 10 of ${added} tickets.</small>`:''}
-        <p>Paper stakes only. Imported results stay manual. Open picks are eligible for your normal score checks.</p>
+        <p>New paper tickets start at $30 split three ways. Imported results stay manual. Open picks are eligible for score checks.</p>
         <div class="row">${btn('close','Cancel')}${btn('mergeTracker','Import '+count,'upload','primary')}</div>`:
         btn('close','Done')}`);
     }
@@ -104,6 +143,8 @@
           <select class="grade" data-grade="${esc(r.status)}" aria-label="Ticket ${i+1} result" data-result="${i}">${['Open','Won','Lost','Void'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select>
           ${btn('remove','Remove','trash-2','iconbtn',i)}</div></div>
         <p class="note">Saved ${stamp(r.created)} · ${esc(r.source)} · ${money(r.stake)} stake · <strong class="${r.status==='Won'?'positive':r.status==='Lost'?'negative':''}">${payout}</strong>${r.status==='Lost'?' · '+money(r.gross)+' if all picks had won':''}</p>
+        <p class="hint">Group split · ${MoonStake.split(r.stake)} · Return if won · ${MoonStake.split(r.gross)}</p>
+        ${r.picks.length>1&&Number.isFinite(r.probability)?`<p class="hint">${r.priceSnapshot?'Prices as of '+stamp(r.priceSnapshot)+' · ':''}${esc(MoonPricing.percent(1-r.probability))} estimated loss · Combined price assumes independent games and multiplies moneylines.</p>`:''}
         ${r.paperScreen?`<p class="hint">Free Money · Paper simulation · At save time, ${esc(MoonPricing.percent(r.implied))} implied · ${esc(MoonPricing.percent(r.loss))} estimated loss risk</p>`:''}
         ${!manual&&dateNeeded?'<p class="hint">This ticket was saved without start times. Confirm the dates once to check these picks.</p>':''}
         ${!manual&&r.status==='Open'&&manualNeeded?'<p class="hint">Some picks have no verified winner. Use the result menu to settle this ticket yourself.</p>':''}
@@ -200,6 +241,53 @@
         ${inputs}<div class="row">${btn('close','Cancel')}${btn('confirmDates','Confirm & check','check','primary',i)}</div>`);
     }
     const actions={
+      backupWeekend(){
+        if(!preview?.packet)return;
+        download(preview.before,backupFile(preview.at));
+        preview.exported=true;
+        $('backupNote').textContent='Check that the backup finished saving before replacing. A local undo copy will also be kept.';
+        $('replaceWeekend').disabled=false;
+      },
+      backupSaved(){if(journal)download(journal.before,backupFile(journal.at));},
+      replaceWeekend(){
+        if(!preview?.exported||!preview.packet||!$('modal').open)return;
+        const {packet,before}=preview;
+        if(before!==read())return previewReplacement(packet);
+        const at=Date.now(),result=MoonWeekendBoard.review(before,packet,at);
+        const saved={packet,before,at},raw=JSON.stringify(saved);
+        const old=localStorage.getItem(journalKey);
+        if(old!==JSON.stringify(journal)&&!(old===null&&!journal))throw new Error('Backup changed. Reopen Tracker before continuing.');
+        if(journal&&journal.packet.replacements.some(t=>before.some(r=>identity(r)===identity(t))))
+          throw new Error('Undo the active replacement before replacing another batch.');
+        try{
+          localStorage.setItem(journalKey,raw);
+          if(localStorage.getItem(journalKey)!==raw)throw new Error('Backup failed.');
+          write(result.records);
+        }catch(error){
+          if(localStorage.getItem(journalKey)===raw){
+            if(old===null)localStorage.removeItem(journalKey);
+            else localStorage.setItem(journalKey,old);
+          }
+          throw error;
+        }
+        journal=saved;lastBatch=new Set(result.records.slice(0,10).map(identity));
+        preview=null;close();render();window.scrollTo(0,0);
+        notify('10 paper parlays saved · Original tickets backed up');
+        void check();
+      },
+      undoPreview(){
+        const {records}=undoResult();
+        preview={undo:true};
+        show('Restore the 10 original tickets?',`<p>Only the 10 unedited Weekend parlays will be replaced. Your other ${records.length-10} records will keep their current results.</p>
+          <div class="row">${btn('close','Cancel')}${btn('undoWeekend','Restore originals','rotate-ccw','primary')}</div>`);
+      },
+      undoWeekend(){
+        if(!preview?.undo||!$('modal').open)return;
+        const {records}=undoResult();
+        write(records);lastBatch=new Set(journal.packet.previous.map(identity));
+        localStorage.removeItem(journalKey);journal=null;preview=null;close();render();
+        notify('Original 10 tickets restored');
+      },
       importTracker(){$('trackerFile').click();},
       mergeTracker(){
         if(!preview||!$('modal').open)return;
@@ -245,7 +333,7 @@
       window.addEventListener('online',()=>void check());
       document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check();});
     }
-    return {render,check,start,change,actions};
+    return {render,check,start,change,actions,weekendBoard};
   }
   globalThis.MoonTracker=Object.freeze({create});
 })();

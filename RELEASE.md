@@ -1,3 +1,5 @@
+**Moonshot 1.6.0** adds Weekend and Strategies. Generate or shuffle up to ten same-day paper parlays on an existing board. Compare three approaches on equal paper stakes over the next year. Track results in separate histories. New tickets start at $30 with a three-way breakdown. Tracker supports a preview, export and undo for a verified replacement batch. Singles remain available in Free Money.
+
 **Moonshot 1.5.1** adds **Tracker → Import JSON** for paper tickets. Review new tickets and skipped duplicates before confirming. Your saved tickets and results stay intact. Open the desktop app with `--tracker` to check tickets without spending odds credits on startup.
 
 **Moonshot 1.5.0** adds **Free Money · Paper simulation**. Compare upcoming favorites with three or more complete price quotes. Each card shows the implied probability, estimated loss risk, full downside and possible profit. Filters include sport, date, estimated win chance and positive modeled value. A high win rate can still lose money. Choose **Track on paper** to follow a hypothetical single in Tracker.

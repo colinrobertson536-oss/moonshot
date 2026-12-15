@@ -50,7 +50,8 @@ function reconcile(rows,events) {
 let root, opts, selected=[], items=[], allowed=[], categoryName='all', query='', limit=36;
 let stake, ticket, callbackBusy=false, openCards=new Set(), pending=null;
 const by = sel => root.querySelector(sel);
-const defaultStake = () => +opts?.getStake?.() || 30;
+const defaultStake = () => MoonStake.normalize(opts?.getStake?.());
+const validStake = () => MoonStake.valid(+stake) && /^\d+(?:\.\d{0,2})?$/.test(stake);
 const price = x => opts.getDecimal?.() ? x.toFixed(2) :
   x>=2 ? '+'+num((x-1)*100) : '−'+num(100/(x-1));
 const error = msg => {by('.draft-error').textContent=msg;by('.draft-error').hidden=!msg;};
@@ -217,8 +218,8 @@ function restrictDays(){
   }
 }
 function updateProfit(){
+  const valid=validStake();
   for(const el of root.querySelectorAll('[data-profit]')){
-    const valid=+stake>0&&+stake<=1e6&&/^\d+(?:\.\d{0,2})?$/.test(stake);
     el.textContent=valid?money(+stake*(+el.dataset.profit-1))+' profit':'';
   }
 }
@@ -239,11 +240,14 @@ function renderTicket() {
   by('.draft-size').textContent=label;
   by('[data-draft=clear]').hidden=!n;
   by('.draft-jump').hidden=!n;
+  const valid=validStake(),split=by('#draft-split');
+  split.textContent=valid?'Paper stake · '+MoonStake.split(+stake):'Enter $30 to $1,000,000 with up to two decimals.';
+  split.classList.toggle('alert',!valid);
   let issue='';
   ticket=null;
   if(n) {
-    if(!(+stake>0 && +stake<=1e6 && /^\d+(?:\.\d{0,2})?$/.test(stake))) {
-      issue='Enter a stake between $0.01 and $1,000,000 with up to two decimals.';
+    if(!valid) {
+      issue='Check the paper stake to see the return.';
     } else if(selected.some(r=>!r.event)) {
       issue='A game changed or left the board. Remove the unavailable pick before repricing.';
     } else if(by('#draftSameDay').checked&&draftDays().size>1) {
@@ -266,10 +270,11 @@ function renderTicket() {
   }
   const metric=(name,value,cls='')=>`<div><small>${name}</small><b class="${cls}">${value}</b></div>`;
   const decimal=ticket ? ticket.gross/ticket.stake : null;
-  const notice=ticket && MoonPricing.capNotice(ticket.gross,decimal);
+  const notice=ticket && MoonPricing.capNotice(ticket.gross,decimal,MoonStake.min);
   const warning=notice ? `<div class="draft-cap alert">${icon('circle-alert')}<span>${esc(notice)}</span>
-    ${MoonPricing.maxStake(decimal)>0 ? button('limit','Use maximum stake','check','secondary') : ''}</div>` : '';
+    ${MoonPricing.maxStake(decimal)>=MoonStake.min ? button('limit','Use maximum stake','check','secondary') : ''}</div>` : '';
   summary.innerHTML=ticket?`<div class="hero"><div class="eyebrow">Estimated return</div><div class="total">${money(ticket.gross)}</div>
+    <div class="row">If won · ${esc(MoonStake.split(ticket.gross))}</div>
     <div class="row">${esc(ticket.book)} · ${price(decimal)} odds</div></div>${warning}
     <div class="stats">${metric('Est. chance',pct(ticket.probability))}${metric('Break-even',pct(+stake/ticket.gross))}${metric('Avg. net',money(ticket.ev),ticket.ev>0?'positive':ticket.ev<0?'negative':'')}</div>`:
     `<p class="note alert draft-issue">${esc(issue)}</p>`;
@@ -308,7 +313,7 @@ function set(legs,amount) {
     if(!e||!Number.isInteger(l.index)||!e.outcomes[l.index])throw new Error('Check these picks against the latest board.');
     return selection(e,l.index);
   });
-  selected=next;stake=amount;query='';categoryName='all';limit=36;error('');again();
+  selected=next;stake=MoonStake.normalize(amount);query='';categoryName='all';limit=36;error('');again();
 }
 async function action(ev) {
   const target=ev.target.closest('[data-draft]');
@@ -347,7 +352,7 @@ async function action(ev) {
       case 'limit':{
         if(!ticket || !MoonPricing.overCap(ticket.gross))return;
         const max=MoonPricing.maxStake(ticket.gross/ticket.stake);
-        if(!(max>0 && max<ticket.stake))return;
+        if(!(max>=MoonStake.min && max<ticket.stake))return;
         stake=max.toFixed(2);by('#draft-stake').value=stake;
         renderTicket();updateProfit();break;
       }
@@ -399,7 +404,8 @@ function mount(element,options) {
       <div class="section"><div class="between"><h2>Your ticket <small class="draft-size"></small></h2>
       ${button('clear','Clear','','iconbtn')}</div>
       <label class="draft-stake">Stake<span class="control"><span>$</span>
-      <input id="draft-stake" type="number" required min=".01" max="1000000" step=".01"></span></label>
+      <input id="draft-stake" type="number" required min="${MoonStake.min}" max="1000000" step=".01" aria-describedby="draft-split"></span></label>
+      <small id="draft-split" aria-live="polite"></small>
       <label class="check draft-day"><input type="checkbox" id="draftSameDay">Same day only</label>
       <small class="draft-date" aria-live="polite" hidden></small></div>
       <div class="draft-overview" aria-live="polite"></div><div class="draft-content section"></div>

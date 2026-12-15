@@ -17,9 +17,9 @@ const metric=(label,value,cls='')=>`<div><small>${label}</small><b class="${cls}
 const sign=n=>n<0?'negative':n>0?'positive':'';
 const unique=data=>Array.from(new Set(data));
 const modes={payout:'Highest payout',chance:'Best chance',value:'Best value',near:'Near $15K'};
-const pages={board:['Builder','ticket'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],
+const pages={board:['Builder','ticket'],weekend:['Weekend','orbit'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],
   paper:['Free Money <span class="paper-flag">Paper</span>','chart-no-axes-column-increasing'],
-  slip:['Slip reader','scan-line'],tracker:['Tracker','notebook-text']};
+  slip:['Slip reader','scan-line'],strategies:['Strategies','chart-no-axes-column-increasing'],tracker:['Tracker','notebook-text']};
 const priority={basketball_ncaab:'College basketball',mma_mixed_martial_arts:'UFC / MMA',americanfootball_nfl:'NFL',americanfootball_ncaaf:'College football',basketball_wncaab:'College basketball (W)'};
 const priorityIndex=k=>Object.hasOwn(priority,k)?Object.keys(priority).indexOf(k):99;
 const favoriteKeys=['basketball_ncaab','mma_mixed_martial_arts','americanfootball_nfl','americanfootball_ncaaf'];
@@ -27,7 +27,7 @@ let hosted=null,managed=null,roomBusy=false,remember=true,restoring=true,replayN
 const currentGames=()=>events.filter(e=>kind!=='Live'||Date.parse(e.start)>Date.now());
 const description=()=>kind==='None'?'No odds loaded':sourceName()+' · '+(kind==='Import'?'Saved snapshot':'As of '+updated);
 const key='moonshot.paper.v1';
-let records=[],savedText=null,storageReadable=false;
+let records=[],savedText=null,storageReadable=false,importBoard=null;
 try {
   savedText=localStorage.getItem(key);
   const list=JSON.parse(savedText);
@@ -113,6 +113,7 @@ function task(payload,options,replay=false){
 }
 function syncChance(){
   const aim=mode==='near',stake=+$('stake').value;
+  $('stakeSplit').textContent=MoonStake.valid(stake)?'Three-way split · '+MoonStake.split(stake):'Minimum $30 per ticket · $10 each';
   $('goalHint').hidden=!aim;
   $('nearSwitch').setAttribute('aria-pressed',String(aim));
   if(!aim)$('longShot').checked=false;
@@ -170,9 +171,9 @@ async function run(limit=100){
   const oldTop=expanding?$('ranks').scrollTop:0;
   if(!expanding){visibleCount=20;selected=0;}
   lines=null;
-  if(!$('params').checkValidity()){
+  if(!$('params').checkValidity()||!MoonStake.valid(+$('stake').value)){
     $('layout').hidden=true;
-    html('prompt','<p class="note">Enter a stake between $0.01 and $1,000,000.</p>');
+    html('prompt','<p class="note">Enter a stake between $30 and $1,000,000 in cents.</p>');
     return;
   }
   settings=readSettings(limit);
@@ -247,7 +248,7 @@ function render(){
     <div class="stats">${metric('Est. chance',percent(t.probability))}${metric('Break-even',percent(stake/t.gross))}${metric('Avg. net',money(t.ev),sign(t.ev))}</div>
     <div class="section"><div class="between spacer"><h3>${t.legs.length===1?'Single':t.legs.length+'-leg parlay'}</h3><div class="row">${btn('copy','Copy','copy','iconbtn')}${btn('save','Track ticket','bookmark','primary')}</div></div>${settings.sameDay?'<p class="ticket-day">'+ticketDate(t)+' · Local time</p>':''}${picks}${btn('editTicket','Edit in builder','ticket','secondary ticket-edit')}</div>
     <div class="section"><h3>Same picks across books</h3><div class="quotes">${quotes}</div>
-    <div class="hint">Returns include your stake. Eligibility, price changes and payout limits can change the final quote.</div></div>`);
+    <div class="hint">Group stake · `+MoonStake.split(stake)+`<br>Estimated return if won · `+MoonStake.split(t.gross)+`<br>Includes the stake. Prices and eligibility can change.</div></div>`);
 }
 function filters(){
   const group=(title,name,values,current)=>`<div class="between"><h3>${title}</h3>${btn('toggle','All / none','','iconbtn',name)}</div><div class="options">${values.map((v,i)=>`<label class="check"><input type="checkbox" name="${name}" value="${i}" ${current.includes(v)?'checked':''}>${esc(v)}</label>`).join('')}</div>`;
@@ -305,6 +306,8 @@ const panelOptions={
   onTrack:t=>save(t),onCopy:t=>copy(t),onRefresh:refreshBoard
 };
 function refreshPanels(){
+  if(page==='strategies')strategiesView.render();
+  if(page==='weekend')weekendView.render();
   if(page==='paper')paperView.render();
   if(page==='board')MoonDraft.refresh();
   if(page==='picks')MoonPicks.refresh();
@@ -347,6 +350,10 @@ function tracked(t){
 }
 function save(t){
   const sample=tracked(t);
+  saveRecord(sample);
+}
+function saveRecord(sample){
+  if(!MoonStake.valid(sample.stake))throw new Error('New paper tickets require at least $30, split three ways.');
   const signature=r=>JSON.stringify(r.legs.map((l,i)=>l?.start?[l.sportKey,l.start,l.outcomes,l.index]:r.picks[i]));
   if(records.some(r=>r.status==='Open'&&r.book===sample.book&&r.stake===sample.stake&&r.gross===sample.gross&&signature(r)===signature(sample)))return notify('Already saved in Paper tracker');
   write([sample,...records]);notify('Saved to Paper tracker');
@@ -354,7 +361,7 @@ function save(t){
 }
 async function copy(t){
   const r=tracked(t);
-  const content=[`Moonshot · ${r.source} · ${r.book}`, ...r.picks, `${money(r.stake)} stake · ${money(r.gross)} estimated return · ${percent(r.probability)} estimated chance`,'Paper analysis only'].join('\n');
+  const content=[`Moonshot · ${r.source} · ${r.book}`, ...r.picks, `${money(r.stake)} stake · ${MoonStake.split(r.stake)} · ${money(r.gross)} estimated return · ${percent(r.probability)} estimated chance`,'Paper analysis only'].join('\n');
   try{await navigator.clipboard.writeText(content);notify('Ticket copied');}
   catch{show('Copy ticket','<pre>'+esc(content)+'</pre>');}
 }
@@ -364,8 +371,16 @@ function download(data,file){
   a.href=url;a.download=file;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
 const paper=MoonTracker.create({$,html,esc,btn,icon,metric,money,moment,sign,read:()=>records,
-  board:()=>kind==='Live'?currentGames():[],write,notify,show,close,report});
+  board:()=>kind==='Live'?currentGames():[],write,notify,show,close,report,download});
 const tracker=paper.render;
+function currentBoard(){
+  if(kind==='Live')return {events:currentGames(),at:snapshotAt,books,imported:false};
+  if(kind==='Import')return {...MoonWeekendBoard.parse(importBoard),books};
+  const raw=paper.weekendBoard();
+  return raw?MoonWeekendBoard.parse(raw):null;
+}
+const weekendView=MoonWeekendView.mount($('weekend'),{esc,money,notify,report,read:()=>records,save:saveRecord,currentBoard});
+const strategiesView=MoonStrategiesView.mount($('strategies'),{esc,money,notify,report,currentBoard});
 const paperView=MoonPaperView.mount($('paper'),{...panelOptions,esc,btn,money,icon,odds,notify,report,records:()=>records});
 function history(){
   show('Backtest',`<p>Replay the top ticket on each historical slate using pregame prices and recorded winners. This uses all sports and books in the file.${settings?.sameDay?' Same day only is active.':''}</p>
@@ -877,6 +892,7 @@ document.addEventListener('change',async ({target:el})=>{
     const parsed=MoonOdds.parse(text);
     if(!parsed.length)throw new Error('No events with complete moneyline odds found in this file.');
     if(parsed.length>1000)throw new Error('Import at most 1,000 events at a time.');
+    importBoard=JSON.parse(text.replace(/^\uFEFF/,''));
     load(parsed,'Import');
   }catch(e){report(e instanceof SyntaxError?new Error('Invalid JSON. Check the file format.'):e);}
 });
@@ -912,6 +928,7 @@ load([],'None');
 const trackerOnly=location.hash==='#tracker';
 if(trackerOnly)nav('tracker');
 paper.start();
+strategiesView.start();
 if(window.moonKey){
   mayAutoLoad=!trackerOnly;
   window.moonKey.load().then(key=>{

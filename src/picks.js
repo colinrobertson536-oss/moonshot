@@ -20,8 +20,10 @@
     ['College football', s => /ncaaf|college football|ncaa.*football|football.*ncaa/i.test(s)]
   ];
   const modes = { best: 'Pick of the night', qualified: '75%+ screen', tenfold: 'Near 10×' };
-  const moneyField = (name, label) => `<label>${label}<span class="control"><span>$</span><input
-    type="number" min="0.01" step="0.01" inputmode="decimal" data-pc-amount="${name}" required></span></label>`;
+  const moneyField = (name, label) => `<div class="pc-money-field"><label>${label}<span class="control"><span>$</span><input
+    type="number" min="${MoonStake.min}" ${name==='gross'?'':'max="1000000"'} step="0.01" inputmode="decimal"
+    data-pc-amount="${name}" aria-describedby="pc-share-${name}" required></span></label>
+    <small id="pc-share-${name}" class="pc-share"></small></div>`;
 
   function mount(root, api) {
     let selected = 'best', filter = 0, lastStake, current, amount;
@@ -46,7 +48,7 @@
       <div class="pc-method muted">Estimates average each book’s probabilities after removing its margin. Parlays assume independent events. Books can share prices, so even broad agreement can be wrong.</div>
       <section class="panel section pc-calculator" aria-label="Two-bet calculator">
         <div class="between"><h2>Two-bet calculator</h2><button type="button" data-pc="reset" class="iconbtn">${icon('rotate-ccw')} Reset</button></div>
-        <p class="muted">Enter two separate tickets to compare all four outcomes. Both bets can lose.</p>
+        <p class="muted">Compare two paper tickets of $30 or more. Both can lose.</p>
         <div class="pc-fields">
           ${moneyField('first', 'First stake')}
           ${moneyField('gross', 'First total return')}
@@ -56,18 +58,29 @@
         <div class="pc-scenarios" aria-live="polite"></div>
       </section>`;
 
+    function share(name) {
+      const input=field(name), value=input.valueAsNumber;
+      const valid=input.validity.valid && (name==='gross' || MoonStake.valid(value));
+      el('#pc-share-'+name).textContent=valid?MoonStake.split(value):name==='gross'?'':'$30 minimum';
+      return valid;
+    }
     function calculator() {
       const output = el('.pc-scenarios');
       const first = field('first').valueAsNumber, gross = field('gross').valueAsNumber;
       const second = field('second').valueAsNumber;
       const raw = field('price').value.trim().replace('−', '-');
       const us = Number(raw);
+      const firstValid=share('first'),secondValid=share('second'),grossValid=share('gross');
+      if ((field('first').value&&!firstValid)||(field('second').value&&!secondValid)) {
+        output.innerHTML = '<p class="note alert">Each paper stake must be $30 to $1,000,000 with up to two decimals.</p>';
+        return;
+      }
       if (!raw || ['first','second','gross'].some(name => !field(name).value)) {
         output.innerHTML = '<p class="pc-rule">Include the stake in the first return. Use a plus or minus sign for American odds.</p>';
         return;
       }
-      if (!['first','second','gross'].every(name => field(name).validity.valid) || gross < first) {
-        output.innerHTML = '<p class="note alert">Use positive dollar amounts. The first return must include its stake.</p>';
+      if (!grossValid || gross < first) {
+        output.innerHTML = '<p class="note alert">The first return must include its stake. Enter up to two decimals.</p>';
         return;
       }
       if (!/^[+-]?\d+(\.\d+)?$/.test(raw) || Math.abs(us) < 100 || Math.abs(us) > 1e7) {
@@ -81,17 +94,17 @@
           ${result('Both win', s.bothWin)}${result('First wins only', s.firstOnly)}
           ${result('Second wins only', s.secondOnly)}${result('Both lose', s.bothLose)}
         </div>
-        <p class="pc-rule">If the first loses, the second needs <strong>${money(s.breakEvenStake)}</strong> at those odds to break even.
+        <p class="pc-rule">If the first loses, the opposite needs <strong>${money(Math.max(MoonStake.min,s.breakEvenStake))}</strong> to cover the loss if it wins, including the $30 paper minimum.
           ${second + 1e-9 < s.breakEvenStake ? '<span class="negative">The current stake falls short.</span>' : ''}
         </p>`;
       } catch (error) { output.textContent = error.message; }
     }
 
     function compare(stake, gross) {
-      if (Number.isFinite(stake) && Number.isFinite(gross) && stake > 0 && gross >= stake) {
+      if (MoonStake.valid(stake) && Number.isFinite(gross) && gross >= stake) {
         field('first').value = stake.toFixed(2);
         field('gross').value = gross.toFixed(2);
-        field('second').value = '';
+        field('second').value = MoonStake.min;
         field('price').value = '';
       }
       calculator();
@@ -117,6 +130,7 @@
           <div class="between"><span class="eyebrow">${modes[selected]}</span>
             ${t.ev <= 0 ? '<b class="pc-pass">Pass · No positive value</b>' : '<span class="positive">Positive model EV</span>'}</div>
           <div class="pc-return"><strong>${money(t.gross)}</strong><small>total return · ${(t.gross / amount).toFixed(2)}× at ${esc(t.book)}</small></div>
+          <small class="pc-share">If won · ${esc(MoonStake.split(t.gross))}</small>
           <div class="pc-lines">${lines}</div>
         </div>
         <div class="stats">
@@ -135,7 +149,7 @@
     }
 
     function opposite(t, rows, books, lookup) {
-      const h = MoonPricing.hedge(rows, t.legs, amount, t.gross, books);
+      const h = MoonPricing.hedge(rows, t.legs, amount, t.gross, books, MoonStake.min);
       if (!h) return `<article class="panel section pc-hedge"><span class="eyebrow">Opposite-side hedge</span>
         <h2>No eligible opposite</h2><p class="muted">A hedge needs a two-way market and must cover the original stake without returning more than $20,000. Three-way markets have no single opposite.</p></article>`;
       const e = lookup.get(h.id);
@@ -143,6 +157,8 @@
       return `<article class="panel section pc-hedge">
         <div class="between"><span class="eyebrow">${h.partial ? 'Partial hedge' : 'Opposite-side hedge'}</span><span class="muted">${esc(h.book)}</span></div>
         <div class="pc-return"><strong>${money(h.stake)}</strong><small>to cover ${money(amount)} if the opposite wins</small></div>
+        <small class="pc-share">Paper stake · ${esc(MoonStake.split(h.stake))}</small>
+        <small class="pc-share">If won · ${esc(MoonStake.split(h.stake*h.decimal))}</small>
         <div class="leg"><span class="tag">${esc(e.league)}</span><div class="body">
           <strong>${esc(e.outcomes[h.index])}</strong>${sideTag(e,h.index)}<small>${esc(e.title)} · ${local(e.start)}</small>
         </div>${odds(h.decimal)}</div>
@@ -180,7 +196,7 @@
       for (const btn of root.querySelectorAll('[data-sport]')) btn.setAttribute('aria-pressed', String(+btn.dataset.sport === filter));
       amount = field('picks').valueAsNumber;
       try {
-        const valid = field('picks').validity.valid && amount <= 1000000;
+        const valid = share('picks');
         const matches = valid ? MoonPricing.suggestions(rows, books, amount, now) : {};
         for (const btn of root.querySelectorAll('[data-mode]')) {
           const key = btn.dataset.mode, match = matches[key];
@@ -191,7 +207,7 @@
             match.ev <= 0 ? 'Pass' : money(match.ev) + ' avg. net';
         }
         if (!valid) {
-          output.innerHTML = '<p role="alert" class="note alert">Enter a stake from $0.01 to $1,000,000.</p>';
+          output.innerHTML = '<p role="alert" class="note alert">Enter a paper stake from $30 to $1,000,000.</p>';
           return;
         }
         current = matches[selected];
@@ -212,10 +228,15 @@
     }
 
     function refresh() {
-      const stake = api.getStake();
-      if (stake !== lastStake && Number.isFinite(stake) && stake > 0) field('picks').value = stake.toFixed(2);
+      const stake = MoonStake.normalize(api.getStake());
+      if (stake !== lastStake) field('picks').value = stake.toFixed(2);
       lastStake = stake;
       render();
+    }
+    function resetCalculator(){
+      for(const name of ['first','second'])field(name).value=MoonStake.min;
+      for(const name of ['gross','price'])field(name).value='';
+      calculator();
     }
     root.addEventListener('input', event => {
       if (event.target === field('picks')) render();
@@ -229,14 +250,14 @@
         case 'mode': selected = button.dataset.mode; render(); break;
         case 'compare': compare(); break;
         case 'reset':
-          for (const name of ['first','gross','second','price']) field(name).value = '';
+          resetCalculator();
           compare();
           break;
         case 'seed': if (current) compare(amount, current.gross); break;
         case 'draft': if (current) api.onDraft(current.legs, amount); break;
       }
     });
-    calculator();
+    resetCalculator();
     return { refresh, compare };
   }
 

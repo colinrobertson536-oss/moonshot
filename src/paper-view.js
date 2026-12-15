@@ -22,7 +22,7 @@
           <option value="today">Today · local time</option><option value="24h">Next 24 hours</option></select></label>
         <label>Min. estimated win<select id="paperFloor">
           ${[75,80,85,90,95].map(n=>`<option value="${(n/100).toFixed(2)}">${n}%</option>`).join('')}</select></label>
-        <label>Paper stake ($)<input id="paperStake" type="number" min="0.01" max="19999.99" step="0.01" inputmode="decimal" required value="30"></label>
+        <label>Paper stake ($)<input id="paperStake" type="number" min="${MoonStake.min}" max="19999.99" step="0.01" inputmode="decimal" required value="${MoonStake.min}" aria-describedby="paperRisk"></label>
         <label class="check"><input type="checkbox" id="paperPositive">Positive modeled value only</label>
       </div>
       <div class="paper-top"><h2 id="paperCount" aria-live="polite"></h2>
@@ -65,7 +65,7 @@
           <div><small>Avg. net</small><b class="${ev<0?'negative':''}">${signed(ev)}</b></div>
         </div>
         <div class="paper-bottom">
-          <small>${Math.abs(gap)<.0005?'Near break-even':gap<0?'Below break-even':'Above break-even'}<br>${money(gross)} return if won</small>
+          <small>${Math.abs(gap)<.0005?'Near break-even':gap<0?'Below break-even':'Above break-even'}<br>${money(gross)} return if won<br>${esc(MoonStake.split(gross))}</small>
           <button type="button" class="secondary" data-paper-track="${i}" aria-label="${saved?'Tracked':'Track on paper'} · ${title}" ${saved?'disabled':''}>
             ${icon(saved?'check':'bookmark')} ${saved?'Tracked':'Track on paper'}</button>
         </div>
@@ -79,15 +79,15 @@
     function render(){
       pause();
       if(root.hidden)return;
-      if(!initialized){field('Stake').value=String(api.getStake());initialized=true;}
+      if(!initialized){field('Stake').value=String(MoonStake.normalize(api.getStake()));initialized=true;}
       const events=api.getEvents(),config=settings();
-      const valid=field('Stake').validity.valid;
+      const valid=field('Stake').validity.valid&&MoonStake.valid(config.stake);
       field('Source').textContent=api.getSource()+' · Local start times';
-      field('Risk').textContent=valid?'Each loss costs the entire '+money(config.stake)+' paper stake.':'Each loss costs the entire paper stake.';
+      field('Risk').textContent=valid?'A loss costs the full '+money(config.stake)+' paper stake ('+MoonStake.split(config.stake)+').':'Each loss costs the entire paper stake.';
       rows=valid?MoonPaperScreen.list(events,config):[];
       field('Count').textContent=rows.length===1?'1 favorite':rows.length+' favorites';
       field('More').hidden=rows.length<=limit;
-      const message=!valid?'Enter a paper stake from $0.01 to $19,999.99.':!events.length?'Load odds or import a snapshot to compare upcoming favorites.':
+      const message=!valid?'Enter a paper stake from $30 to $19,999.99.':!events.length?'Load odds or import a snapshot to compare upcoming favorites.':
         config.positive?'No picks pass the positive value filter at these prices.':'No upcoming singles match these filters with three complete quotes and a total return of $20,000 or less.';
       field('Rows').innerHTML=rows.length?rows.slice(0,limit).map(card).join(''):
         `<div class="panel empty">${icon('list-filter')}<h3>${valid?'No matching favorites':'Check the paper stake'}</h3><p class="muted">${message}</p>${valid&&!events.length?btn('data','Odds source','database'):''}</div>`;

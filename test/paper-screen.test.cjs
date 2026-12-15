@@ -2,6 +2,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 require('../src/pricing.js');
+require('../src/stake.js');
 require('../src/schedule.js');
 require('../src/paper-screen.js');
 const {list} = MoonPaperScreen;
@@ -90,7 +91,7 @@ test('omit unsupported markets, ambiguous IDs, invalid times and malformed input
     assert.deepEqual(list([{...event, ...change}], options), []);
   }
   assert.deepEqual(list([event, row('x',offers,-1), null], options), []);
-  for (const bad of [{stake:NaN}, {stake:0}, {stake:-1}, {now:Infinity}, {floor:NaN}, {floor:75},
+  for (const bad of [{stake:NaN}, {stake:0}, {stake:-1}, {stake:29.99}, {now:Infinity}, {floor:NaN}, {floor:75},
     {books:[]}, {books:'A'}, {period:'week'}, {positive:'yes'}]) {
     assert.deepEqual(list([event], {...options,...bad}), []);
   }

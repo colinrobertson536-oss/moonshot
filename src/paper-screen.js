@@ -22,7 +22,7 @@
 
   function list(events, options) {
     const {books, stake, now = Date.now(), floor = .75, period = 'all', group = '', positive = false} = options ?? {};
-    if (!Array.isArray(events) || !Number.isFinite(stake) || stake <= 0 || stake >= 20000 ||
+    if (!Array.isArray(events) || !MoonStake.valid(stake) || stake >= 20000 ||
         !Number.isFinite(now) || !Number.isFinite(new Date(now).getTime()) ||
         !Number.isFinite(floor) || floor < 0 || floor > 1 || typeof positive !== 'boolean' ||
         !['all', 'today', '24h'].includes(period) || typeof group !== 'string' ||

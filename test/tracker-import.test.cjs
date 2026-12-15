@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 require('../src/ticket-legs.js');
 require('../src/scoreboard.js');
 require('../src/results.js');
+require('../src/stake.js');
 require('../src/tracker-import.js');
 const {merge, maxTickets, maxBytes} = MoonTrackerImport;
 const created = '2026-01-02T17:00:00Z';
@@ -32,7 +33,7 @@ test('new records come first, existing object references and statuses survive, r
   assert.deepEqual(replay.records,records);
 });
 
-test('dedupe uses ordered-independent picks, canonical time, selected side and monetary cents', () => {
+test('duplicate detection ignores pick order and compares canonical time, selected side and monetary cents', () => {
   const a = ticket(1,2);
   const b = ticket(2,1);
   b.legs = b.legs.map(l=>({...l, id:'replacement-'+l.id, start:'2026-01-03T13:00:00-05:00',
@@ -120,4 +121,148 @@ test('bound file size in UTF-8 bytes, ticket count and JSON shape', () => {
     assert.throws(()=>merge([],raw));
   }
   assert.throws(()=>merge([], 'ë'.repeat(maxBytes/2+1)), /4 MB/);
+});
+
+const previous = () => Array.from({length:10},(_,i)=>({
+  ...ticket(i),source:'Imported odds',stake:1,gross:1.5,implied:1/1.5,loss:1-.64,
+  priceSnapshot:'2026-01-02T11:30:00-05:00',priceSource:'https://example.org/paper'
+}));
+const now = Date.parse(created);
+const next = () => Array.from({length:10},(_,i)=>({
+  ...ticket(i+10,i+30),source:'Imported odds',priceSnapshot:created
+}));
+const replace = (records, proposed=next(), originals=previous(), at=now) =>
+  merge(records,JSON.stringify(proposed),{replaceText:JSON.stringify(originals),now:at});
+const reload = records => JSON.parse(JSON.stringify(records)).map(MoonResults.prepare);
+
+test('new imports require $30 per ticket including older, manual or settled rows, without changing historical stakes', () => {
+  const below = previous()[0];
+  const old = {...below,status:'Won',manual:true};
+  delete old.legs;
+  for(const row of [below,old,{...ticket(13),stake:29.99},{...ticket(14),stake:29.999}]) {
+    assert.throws(()=>read(ticket(40),row),/Ticket 2 .*30/);
+    const result=merge([row],JSON.stringify([row,ticket(40)]));
+    assert.equal(result.duplicates,1);
+    assert.equal(result.added,1);
+    assert.equal(result.records[1],row);
+  }
+  assert.throws(()=>merge([below],JSON.stringify([{...below,created:'x'}])),/timestamp/);
+  assert.throws(()=>read(ticket(1),{...ticket(1),stake:29.9999}),/30/);
+  assert.equal(read(ticket(1)).added,1);
+});
+
+test('one atomic ten-for-ten replacement and its verified undo survive a reload', () => {
+  const before = Object.freeze({...ticket(80),status:'Lost',auto:true});
+  const after = Object.freeze({...ticket(81),status:'Void',manual:true});
+  const older=previous();
+  const existing=[before,...older.slice(0,5),after,...older.slice(5)];
+  const snapshot=reload(existing);
+  const replacement=replace(existing);
+  assert.equal(replacement.replaced,10);
+  assert.equal(replacement.added,10);
+  assert.equal(replacement.records.length,existing.length);
+  assert.equal(replacement.records[10],before);
+  assert.equal(replacement.records[11],after);
+  assert.ok(replacement.records.slice(0,10).every(r=>r.stake===30 && r.status==='Open'));
+  assert.deepEqual(existing,snapshot);
+  // Re-create the operation with the application's original journal, then
+  // restore only its verified ten tickets into the latest Tracker.
+  const operation=replace(snapshot);
+  const current=reload(replacement.records);
+  const restored=operation.undo(current);
+  assert.equal(restored.restored,10);
+  assert.deepEqual(restored.records,existing);
+  assert.throws(()=>operation.undo(restored.records));
+  const addition=ticket(90);
+  current[10].status='Won';
+  const later=operation.undo([addition,...current]);
+  assert.equal(later.records[0],addition);
+  assert.equal(later.records[1],current[10]);
+  assert.equal(later.records[1].status,'Won');
+  assert.equal(later.records[7],current[11]);
+  assert.deepEqual(later.records.filter(r=>r.stake===1),older);
+});
+
+test('replacement fails closed for edited, missing, ambiguous or checked originals', () => {
+  const edits=[
+    r=>r.source='Live odds', r=>r.created=start, r=>r.manual=true, r=>r.auto=false,
+    r=>r.probability=.4, r=>r.status='Lost', r=>r.book='Other', r=>r.gross+=.0001,
+    r=>r.legs[0].final={status:'Won'}, r=>r.legs[0].checked=1,
+    r=>r.legs[0].id='reissued', r=>r.picks[0]+=' changed', r=>r.priceSnapshot=created,
+    r=>r.implied=.5, r=>r.loss=.5, r=>r.note='reviewed'
+  ];
+  for(const edit of edits){
+    const existing=previous();
+    edit(existing[3]);
+    const before=JSON.stringify(existing);
+    assert.throws(()=>replace(existing));
+    assert.equal(JSON.stringify(existing),before);
+  }
+  for(const bad of [previous().slice(1),[...previous(),previous()[2]],[...previous(),next()[3]]]) {
+    assert.throws(()=>replace(bad));
+  }
+  assert.throws(()=>replace(previous(),next(),previous().slice(1)));
+  assert.throws(()=>replace(previous(),next().slice(1)));
+  assert.throws(()=>replace(previous(),next().concat(ticket(40))));
+});
+
+test('replacement rejects overlaps regardless of price or book, duplicates, invalid stakes and stale grades', () => {
+  const original=previous();
+  for(const bad of [
+    {...next()[1],book:'Other',gross:95}, {...ticket(3),book:'Other'},
+    {...next()[0],stake:29.99}, {...next()[0],status:'Void'}, {...next()[0],manual:true},
+    {...next()[0],legs:[{...leg(10),checked:10,final:{status:'Won'}},leg(30)]}
+  ]) {
+    const rows=next();
+    rows[0]=bad;
+    assert.throws(()=>replace(original,rows));
+    assert.deepEqual(original,previous());
+  }
+  assert.throws(()=>replace(original,next(),[...original.slice(1),original[2]]));
+  const overlap=previous();
+  overlap[0]={...next()[0],stake:1,book:'Other'};
+  assert.throws(()=>replace(overlap,next(),overlap),/distinct selections/);
+});
+
+test('only replacement batches require upcoming same-day parlays and fresh historical quotes', () => {
+  const cases = [
+    [r=>r.source='Live odds', /imported odds/],
+    [r=>{r.picks.pop();r.legs.pop();}, /two different events/],
+    [r=>r.legs[0].id=r.legs[1].id, /two different events/],
+    [r=>r.legs[0].start=created, /upcoming/],
+    [r=>{
+      // Two minutes across this device's local midnight, independent of TZ.
+      r.legs[0].start=new Date(2026,0,4,23,59).toISOString();
+      r.legs[1].start=new Date(2026,0,5,0,1).toISOString();
+    }, /same local day/],
+    [r=>delete r.priceSnapshot, /24 hours/],
+    [r=>r.priceSnapshot=new Date(now-86400001).toISOString(), /24 hours/],
+    [r=>r.priceSnapshot=new Date(now+1).toISOString(), /24 hours/]
+  ];
+  for (const [change,error] of cases) {
+    const rows = next();
+    change(rows[0]);
+    assert.throws(()=>replace(previous(),rows),error);
+    assert.equal(read(rows[0]).added,1);
+  }
+  const exact=next();
+  exact[0].priceSnapshot=new Date(now-86400000).toISOString();
+  assert.equal(replace(previous(),exact).added,10);
+  assert.throws(()=>replace(previous(),next(),previous(),NaN),/replacement time/);
+  assert.throws(()=>replace(previous(),next(),previous(),now+86400001),/24 hours/);
+});
+
+test('undo uses its own backup and refuses to overwrite edits, repeated entries or missing rows', () => {
+  const existing=previous();
+  const {records,undo}=replace(existing);
+  const initial=reload(records);
+  existing[0].book='Edited after preview';
+  records[0].stake=35;
+  assert.throws(()=>undo(records));
+  assert.deepEqual(undo(initial).records,previous());
+  for(const bad of [initial.slice(1),[...initial,initial[0]],[...initial,previous()[0]]]) {
+    assert.throws(()=>undo(bad));
+  }
+  initial[5].legs[0].final={status:'Won'};
+  assert.throws(()=>undo(initial));
 });

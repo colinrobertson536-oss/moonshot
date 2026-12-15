@@ -146,9 +146,10 @@ function mount(root, opts) {
         <div id="slip-totals" aria-live="polite"></div>
         <div class="section stack">
           <div class="slip-pair">
-            <label>Stake ($)<input type="number" id="slip-stake" min="0.01" max="1000000" step="0.01"></label>
+            <label>Paper stake ($)<input type="number" id="slip-stake" required min="${MoonStake.min}" max="1000000" step="0.01" aria-describedby="slip-split"></label>
             <label>Posted total odds<input id="slip-total" placeholder="Optional" maxlength="20" autocomplete="off"></label>
           </div>
+          <small id="slip-split" aria-live="polite"></small>
           <label class="check"><input type="checkbox" id="slip-linked">Same game or related picks</label>
           <div class="between"><h3>Review picks</h3>
             <button class="secondary" data-slip="add">+ Add pick</button></div>
@@ -183,7 +184,7 @@ function mount(root, opts) {
     text.value=''; find('.slip-raw').open=false; notify('');
     rows=[{name:'',price:''},{name:'',price:''}];
     const preferred = Number(opts.getStake?.() ?? opts.stake);
-    stake.value=Number.isFinite(preferred) && preferred>0 ? preferred : ''; total.value=''; linked.checked=false;
+    stake.value=MoonStake.normalize(preferred); total.value=''; linked.checked=false;
     review=null; status=''; paint();
   }
   function paint() {
@@ -200,7 +201,10 @@ function mount(root, opts) {
   }
   function update() {
     const board = events();
-    const result = analyze({rows,stake:stake.value,combined:total.value,correlated:linked.checked,
+    // Keep the slip's original stake visible. A new group calculation
+    // needs an eligible amount, even when OCR found a smaller stake.
+    const valid=stake.validity.valid&&MoonStake.valid(stake.valueAsNumber);
+    const result = analyze({rows,stake:valid?stake.value:'',combined:total.value,correlated:linked.checked,
       ...review,confirmed:!review||confirm.checked}, board);
     const {matches,prices,amount,override,linked:related,repeated,multiple,gross,breakEven,
       probability:chance,ev:value,mismatch,reviewed} = result;
@@ -221,7 +225,9 @@ function mount(root, opts) {
     }
     const notes=[];
     if (status) notes.push(status);
-    if (!amount) notes.push('Enter a stake from $0.01 to $1,000,000 with up to two decimals.');
+    const split=find('#slip-split');
+    split.textContent=amount?'Paper stake · '+MoonStake.split(amount):'Enter $30 to $1,000,000 with up to two decimals for the paper ticket.';
+    split.classList.toggle('alert',!amount);
     if (override && !multiple) notes.push('Correct the posted total odds or clear that field.');
     if (related) notes.push((repeated ? 'Multiple picks match the same event. ' : '') + 'Related picks need the posted total. An independent win estimate is unavailable.');
     if (!override && !related && !multiple && reviewed) notes.push('Enter odds for every pick or use the posted total.');
@@ -229,7 +235,7 @@ function mount(root, opts) {
     if (!override && multiple) notes.push('Return uses multiplied prices. Enter the book’s total to include boosts and price adjustments.');
     if (board.length && !chance && !related) notes.push(reviewed ? 'A win estimate needs every pick to match one unique event on the current odds board.' : 'Confirm the complete slip to check for a match on the odds board.');
     if (chance) notes.push('Estimated chance uses margin-adjusted board prices and assumes independent outcomes. Prices can change.');
-    const notice=MoonPricing.capNotice(gross,multiple);
+    const notice=MoonPricing.capNotice(gross,multiple,MoonStake.min);
     const odds=multiple>=1e21 ? String(multiple) :
       multiple ? multiple.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:8}) : '';
     notes.push('Break-even is the win rate needed to cover the stake. Returns include the stake and assume no voids.');
@@ -237,6 +243,7 @@ function mount(root, opts) {
     find('#slip-totals').innerHTML=`<div class="hero">
       <div class="eyebrow">${override?'Return at posted odds':'Estimated return'}</div>
       <div class="total">${gross ? usd(gross) : '—'}</div>
+      ${gross ? `<div class="row slip-odds">If won · ${esc(MoonStake.split(gross))}</div>` : ''}
       <div class="row">${gross ? usd(gross-amount)+' potential profit' : 'Review your slip'}</div>
       ${odds ? `<div class="row slip-odds">${odds}× decimal odds</div>` : ''}
       </div>${notice ? `<div class="slip-cap alert">${icon('circle-alert')}<span>${esc(notice)}</span></div>` : ''}<div class="stats">

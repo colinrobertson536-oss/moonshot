@@ -106,5 +106,5 @@
     const matches = games.filter(g=>MoonTicketLegs.sportKey(g)===leg.sportKey && pair(g.outcomes)===wanted);
     return matches.length===1 ? matches[0].start : null;
   }
-  globalThis.MoonScoreboard = Object.freeze({sports, parse, match, boardDate});
+  globalThis.MoonScoreboard = Object.freeze({sports, name, parse, match, boardDate});
 })();

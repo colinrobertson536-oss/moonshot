@@ -131,6 +131,19 @@ test('opposite-side cover rounds up to cents, can erase profit, and is partial o
   assert.equal(hedge(rows, [pick('a')], 30, 81.6, []), null);
 });
 
+test('paper hedge honors the minimum, recomputes both outcomes and finds an eligible price under the cap', () => {
+  const rows = [row('a', { High:[1.1, 700], Lower:[1.10, 8] })];
+  const h = hedge(rows, [pick('a')], 30, 33, null, 30);
+  assert.equal(h.book, 'Lower');
+  assert.equal(h.stake, 30);
+  assert.equal(h.winNet, -27);
+  assert.equal(h.coveredNet, 180);
+  assert.equal(hedge(rows, [pick('a')], 30, 33, ['High'], 30), null);
+  assert.throws(() => hedge(rows, [pick('a')], 30, 33, null, NaN));
+  assert.match(MoonPricing.capNotice(21000, 700, 30), /paper minimum/);
+  assert.match(MoonPricing.capNotice(25000, 500, 30), /\$40\.00/);
+});
+
 test('the maximum whole-cent stake fits the gross limit without rounding up', () => {
   const { maxStake, overCap, capNotice } = MoonPricing;
   assert.equal(maxStake(10), 2000);
