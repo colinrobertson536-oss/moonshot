@@ -5,7 +5,7 @@
   const results=MoonResults;
   const iso=day=>day?day.slice(0,4)+'-'+day.slice(4,6)+'-'+day.slice(6):'';
   const stamp=value=>new Date(value).toLocaleString('en-US',{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  function create({$,html,esc,btn,icon,metric,money,moment,sign,read,board,write,notify,show,close,report,download}){
+  function create({$,html,esc,btn,icon,metric,money,moment,sign,read,board,write,notify,show,close,report,download,onBoard}){
     let enabled=true,busy=false,last='',generation=0,repeat=false;
     let preview=null,reading=0,lastBatch=null,journal=null;
     const journalKey='moonshot.weekend.backup.v1';
@@ -273,6 +273,7 @@
         journal=saved;lastBatch=new Set(result.records.slice(0,10).map(identity));
         preview=null;close();render();window.scrollTo(0,0);
         notify('10 paper parlays saved · Original tickets backed up');
+        onBoard?.();
         void check();
       },
       undoPreview(){
@@ -287,6 +288,7 @@
         write(records);lastBatch=new Set(journal.packet.previous.map(identity));
         localStorage.removeItem(journalKey);journal=null;preview=null;close();render();
         notify('Original 10 tickets restored');
+        onBoard?.();
       },
       importTracker(){$('trackerFile').click();},
       mergeTracker(){

@@ -79,7 +79,8 @@
           return p;
         });
       }
-      return { id: 'e' + (i + 1), sport, league, title, start, outcomes, odds };
+      return { id: 'e' + (i + 1), sport, league, title, start, outcomes, odds,
+        ...(Number.isSafeInteger(e.priceTime)?{priceTime:e.priceTime}:{}) };
     });
     return { events: rows, kind, updatedAt };
   }

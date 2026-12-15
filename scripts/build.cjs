@@ -13,7 +13,7 @@ const script = [peer, odds, 'const workerSource='+JSON.stringify(worker)+';',
   read('src/schedule.js'), read('src/mix.js'), read('src/preferences.js'), read('src/startup.js'),
   read('src/scoreboard.js'),read('src/ticket-legs.js'),read('src/results.js'),read('src/tracker-import.js'),read('src/tracker.js'),
   read('src/paper-screen.js'),read('src/paper-view.js'),read('src/weekend.js'),read('src/weekend-board.js'),read('src/weekend-view.js'),
-  read('src/strategies.js'),read('src/strategies-view.js'),
+  read('src/strategies.js'),read('src/daily.js'),read('src/strategies-view.js'),
   ocr(), read('src/draft.js'), read('src/picks.js'), read('src/slip.js'), read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
 const hash = crypto.createHash('sha256').update(script,'utf8').digest('base64');
 const styles = ['main','draft','picks','slip','mix','tracker','paper','weekend','strategies'].map(f=>read('src/'+f+'.css')).join('\n').replace('INTERDATA',asset('assets/inter.woff2')).replace('LUNARDATA',asset('assets/lunar.webp'));

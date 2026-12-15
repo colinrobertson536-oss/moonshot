@@ -2,10 +2,13 @@
 // rebuild a past ticket from today's prices or use an outcome to rank a pick.
 ;(() => {
   'use strict';
-  const strategies=['ev','medium','high'], stake=30, windowMs=365*86400000;
+  const strategies=['low','medium','high'], stake=30, windowMs=365*86400000;
   const time=x=>typeof x==='string'?Date.parse(x):Number.isFinite(x)?x:NaN;
   const cents=x=>Math.round((x+Number.EPSILON*x)*100);
   const order=(a,b)=>a<b?-1:a>b?1:0;
+  const fresh=(at,now,board)=>Number.isSafeInteger(at)&&Number.isFinite(new Date(at).getTime())&&
+    at<=now&&now-at<=(board.imported===true?24:6)*3600000;
+  const absoluteStart=/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
   function matchup(e){
     const sport=MoonTicketLegs.sportKey(e);
@@ -17,11 +20,11 @@
   function price(e,board,now){
     const market=e.market?.key??e.market??e.marketKey;
     const status=e.status?.type?.state??e.status;
-    const start=Date.parse(e.start),at=e.priceTime??board.at;
+    const start=Date.parse(e.start),at=e.priceTime===undefined?board.at:e.priceTime;
     if((market!=null&&market!=='h2h'&&market!=='moneyline')||e.completed||e.final||e.live||
-       e.inPlay||e.in_play||e.started||e.cancelled||e.canceled||e.postponed||
-       /^(in|live|in[_ -]?progress|post|final|completed?|cancelled|canceled|postponed)$/i.test(status)||
-       !(start>now)||!MoonWeekendBoard.fresh(at,now)||e.outcomes?.length!==2||
+       e.inPlay||e.in_play||e.started||e.cancelled||e.canceled||e.postponed||e.status?.type?.completed||
+       /^(?:status_)?(in|live|in[_ -]?progress|post|final|completed?|cancelled|canceled|postponed)$/i.test(status)||
+       !(start>now)||!absoluteStart.test(e.start)||!fresh(at,now,board)||e.outcomes?.length!==2||
        !MoonResults.supported(MoonTicketLegs.fromEvent(e,0))||
        !MoonResults.validDate(e.start.slice(0,10).replaceAll('-',''))||
        !e.odds||typeof e.odds!=='object'||Array.isArray(e.odds))return null;
@@ -43,22 +46,18 @@
       for(let mask=0;mask<2**games.length;mask++){
         const picks=games.map((g,i)=>g.choices[(mask>>i)&1]);
         const p=picks.reduce((total,q)=>total*q.probability,1);
+        if(p<.05)continue;
+        const name=p>=.50?'low':p>=.25?'medium':'high';
         let gross=0;
         for(const book of books){
           const amount=picks.reduce((total,q)=>total*q.returns[book],stake);
           gross=Math.max(gross,amount);
         }
         if(!Number.isFinite(gross)||MoonPricing.overCap(gross))continue;
-        const ev=gross*p-stake;
-        const compete=name=>{
-          const current=best[name];
-          if(!current||ev>current.ev||(ev===current.ev&&p>current.p)){
-            best[name]={ev,p,games,legs:picks.map(q=>q.legs[0])};
-          }
-        };
-        compete('ev');
-        if(p>=.25&&p<=.50)compete('medium');
-        if(p>=.05&&p<.20)compete('high');
+        const ev=gross*p-stake,current=best[name];
+        if(!current||p>current.p||(p===current.p&&ev>current.ev)){
+          best[name]={ev,p,games,legs:picks.map(q=>q.legs[0])};
+        }
       }
     }
     for(let i=0;i<rows.length;i++){
@@ -87,51 +86,42 @@
 
   function preview(history,board,now=Date.now()){
     if(!Array.isArray(history)||!Array.isArray(board?.events)||board.events.length>1000||
-       (board.books!=null&&!Array.isArray(board.books))||!Number.isFinite(now)||
-       !MoonWeekendBoard.fresh(board.at,now))return [];
-    const frozen=new Set(),ids=new Set(),pending=new Set(),seen=new Map(),days=new Map();
+       (board.books!=null&&!Array.isArray(board.books))||!Number.isSafeInteger(now)||
+       !fresh(board.at,now,board))return [];
+    const today=MoonSchedule.day({start:now});
+    if(!today)return [];
+    const ids=new Set(),pending=new Set(),seen=new Map(),eligible=[];
     // Pin the original local date and the same events in the active timezone.
     // A moved fixture can also acquire a new ID. Wait for the original result
     // before treating a repeat pairing as a fresh opportunity.
     for(const r of history){
       if(!strategies.includes(r?.strategy))continue;
-      frozen.add(r.cohort);
+      if(r.cohort===today)return [];
       for(const leg of Array.isArray(r.legs)?r.legs:[]){
         if(!leg)continue;
-        frozen.add(MoonSchedule.day(leg));
+        if(MoonSchedule.day(leg)===today)return [];
         ids.add(leg.id);
         if(!leg.final&&r.status!=='Void')pending.add(matchup(leg));
       }
     }
     for(const e of board.events)seen.set(e?.id,(seen.get(e?.id)||0)+1);
     for(const e of board.events){
-      if(!e||seen.get(e.id)!==1||ids.has(e.id))continue;
-      const day=MoonSchedule.day(e);
-      if(!day||frozen.has(day))continue;
+      if(!e||seen.get(e.id)!==1||ids.has(e.id)||MoonSchedule.day(e)!==today)continue;
       const g=price(e,board,now);
-      if(!g||pending.has(g.key))continue;
-      if(!days.has(day))days.set(day,[]);
-      days.get(day).push(g);
+      if(g&&!pending.has(g.key))eligible.push(g);
     }
-    const result=[],created=new Date(now).toISOString();
-    for(const day of [...days.keys()].sort()){
-      const used=new Set(),rows=[];
-      for(const g of days.get(day).sort((a,b)=>a.start-b.start||order(a.key,b.key)||order(a.event.id,b.event.id))){
-        if(pending.has(g.key)||used.has(g.key))continue;
-        rows.push(g);
-        used.add(g.key);
-        if(rows.length===24)break;
-      }
-      const best=rank(rows);
-      if(!strategies.every(s=>best[s]))continue;
-      const snapshot=new Date(Math.min(board.at,...rows.map(g=>g.at))).toISOString();
-      // Different strategies may independently prefer the exact same ticket.
-      for(const strategy of strategies){
-        result.push(record(strategy,day,best[strategy],board,created,snapshot));
-        for(const g of best[strategy].games)pending.add(g.key);
-      }
+    const used=new Set(),rows=[];
+    for(const g of eligible.sort((a,b)=>a.start-b.start||order(a.key,b.key)||order(a.event.id,b.event.id))){
+      if(used.has(g.key))continue;
+      rows.push(g);
+      used.add(g.key);
+      if(rows.length===24)break;
     }
-    return result;
+    const best=rank(rows);
+    if(!strategies.every(s=>best[s]))return [];
+    const created=new Date(now).toISOString();
+    const snapshot=new Date(Math.min(board.at,...rows.map(g=>g.at))).toISOString();
+    return strategies.map(s=>record(s,today,best[s],board,created,snapshot));
   }
 
   function decided(r){
@@ -174,14 +164,16 @@
   }
 
   function stats(history,now=Date.now()){
-    const groups={ev:[],medium:[],high:[]};
+    // The UI supplies the archived EV ledger in a separate call. Never enroll
+    // another EV record or reinterpret it as today's lower-risk method.
+    const groups={low:[],medium:[],high:[],ev:[]};
     for(const r of Array.isArray(history)?history:[]){
       const created=time(r?.created);
-      if(!strategies.includes(r?.strategy)||r.stake!==stake||!(created>now-windowMs&&created<=now)||
+      if(!Object.hasOwn(groups,r?.strategy)||r.stake!==stake||!(created>now-windowMs&&created<=now)||
          !Number.isFinite(r.gross)||r.gross<stake||MoonPricing.overCap(r.gross))continue;
       groups[r.strategy].push(r);
     }
-    return Object.fromEntries(strategies.map(s=>[s,summary(groups[s],now)]));
+    return Object.fromEntries(Object.entries(groups).map(([s,rows])=>[s,summary(rows,now)]));
   }
 
   globalThis.MoonStrategies=Object.freeze({preview,stats});

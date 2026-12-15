@@ -64,11 +64,12 @@
       const prices = marketPrices(market, home, away, format, mma);
       if (!prices) continue;
       const updated = time(market.last_update ?? book.last_update);
-      if (minUpdate && Number.isFinite(updated) && updated < minUpdate) {
+      if (minUpdate && ((Number.isFinite(updated) && (updated < minUpdate || updated > Date.now())) ||
+          ((market.last_update ?? book.last_update) != null && !Number.isFinite(updated)))) {
         if (!fallback.prices) fallback.state = 'stale';
         continue;
       }
-      const quote = {name, prices, key: key || name};
+      const quote = {name, prices, key: key || name, updated};
       if (prices.length === 2) return quote;
       fallback = quote;
     }
@@ -98,7 +99,9 @@
       const home = clean(row?.home_team), away = clean(row?.away_team);
       const start = time(row?.commence_time);
       if (!home || !away || home === away || home === 'Draw' || away === 'Draw' ||
-          !Number.isFinite(start) || (upcomingOnly && (start <= now || row.completed))) continue;
+          !Number.isFinite(start) || (upcomingOnly && (start <= now || row.completed || row.live || row.inPlay ||
+            row.in_play || row.started || row.canceled || row.cancelled || row.postponed || row.final || row.status?.type?.completed ||
+            /^(?:status_)?(in|live|in[_ -]?progress|post|final|completed?|cancelled|canceled|postponed)$/i.test(row.status?.type?.state??row.status)))) continue;
       // Keep coverage separate from the board. A missing or rejected quote
       // must never produce a selectable event or an estimated price.
       let entry;
@@ -122,18 +125,23 @@
         sportKey.startsWith('soccer_') || quotes.some(q => q.prices.length === 3);
       const outcomes = draw ? [home, away, 'Draw'] : [home, away];
       const odds = {};
-      for (const { name, prices, key } of quotes) {
+      let oldest=Infinity;
+      for (const { name, prices, key, updated } of quotes) {
         if (prices.length !== outcomes.length) continue;
         if (!bookIds.has(name)) bookIds.set(name, key);
         const uniqueName = bookIds.get(name) === key ? name : name + ' (' + key + ')';
-        if (!Object.hasOwn(odds, uniqueName)) odds[uniqueName] = prices;
+        if (!Object.hasOwn(odds, uniqueName)) {
+          odds[uniqueName] = prices;
+          if(Number.isFinite(updated))oldest=Math.min(oldest,updated);
+        }
       }
       if (!Object.keys(odds).length) continue;
       if (entry) entry.state = 'priced';
       ids.add(id);
       events.push({
         id, sportKey, sport: label(sportKey), league: clean(row.sport_title) || sportKey.replaceAll('_', ' '),
-        title: home + ' vs ' + away, start: new Date(start).toISOString(), outcomes, odds
+        title: home + ' vs ' + away, start: new Date(start).toISOString(), outcomes, odds,
+        ...(upcomingOnly&&Number.isFinite(oldest)?{priceTime:oldest}:{})
       });
     }
     return events.sort((a, b) => a.start.localeCompare(b.start));

@@ -100,6 +100,7 @@ function load(data,source,alerts=[],coverage=null){
   lookup=new Map(events.map(e=>[e.id,e]));books=allBooks();
   MoonDraft.clear();
   scheduleStart();close();run();nav(page==='optimizer'&&events.length?'optimizer':'board');
+  if(source!=='None')daily.refresh();
 }
 function task(payload,options,replay=false){
   const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
@@ -260,7 +261,7 @@ function apply(){
   const bb=checks('books').map(i=>allBooks()[i]);
   if(!bb.length)throw new Error('Select at least one book.');
   books=bb;decimal=$('format').value==='decimal';
-  close();run();refreshPanels();
+  close();run();refreshPanels();daily.refresh();
 }
 function openDraft(legs,stake){
   try{MoonDraft.set(legs,stake);nav('board');}catch{refreshPanels();notify('A pick is no longer available. Check the latest board.');}
@@ -306,7 +307,7 @@ const panelOptions={
   onTrack:t=>save(t),onCopy:t=>copy(t),onRefresh:refreshBoard
 };
 function refreshPanels(){
-  if(page==='strategies')strategiesView.render();
+  if(page==='strategies')daily.refresh();
   if(page==='weekend')weekendView.render();
   if(page==='paper')paperView.render();
   if(page==='board')MoonDraft.refresh();
@@ -371,7 +372,7 @@ function download(data,file){
   a.href=url;a.download=file;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
 const paper=MoonTracker.create({$,html,esc,btn,icon,metric,money,moment,sign,read:()=>records,
-  board:()=>kind==='Live'?currentGames():[],write,notify,show,close,report,download});
+  board:()=>kind==='Live'?currentGames():[],write,notify,show,close,report,download,onBoard:()=>daily.refresh()});
 const tracker=paper.render;
 function currentBoard(){
   if(kind==='Live')return {events:currentGames(),at:snapshotAt,books,imported:false};
@@ -380,7 +381,8 @@ function currentBoard(){
   return raw?MoonWeekendBoard.parse(raw):null;
 }
 const weekendView=MoonWeekendView.mount($('weekend'),{esc,money,notify,report,read:()=>records,save:saveRecord,currentBoard});
-const strategiesView=MoonStrategiesView.mount($('strategies'),{esc,money,notify,report,currentBoard});
+const daily=MoonDaily.create({currentBoard});
+MoonStrategiesView.mount($('strategies'),{esc,money,notify,report,daily});
 const paperView=MoonPaperView.mount($('paper'),{...panelOptions,esc,btn,money,icon,odds,notify,report,records:()=>records});
 function history(){
   show('Backtest',`<p>Replay the top ticket on each historical slate using pregame prices and recorded winners. This uses all sports and books in the file.${settings?.sameDay?' Same day only is active.':''}</p>
@@ -625,6 +627,7 @@ function sync(next,source,when,notices,reset=false,coverage=null){
   if($('modal').open&&$('format'))close();
   if(reset)MoonDraft.clear();
   scheduleStart();summary();run();refreshPanels();
+  if(page!=='strategies')daily.refresh();
 }
 function stopAuto(){
   clearTimeout(autoTimer);
@@ -928,7 +931,7 @@ load([],'None');
 const trackerOnly=location.hash==='#tracker';
 if(trackerOnly)nav('tracker');
 paper.start();
-strategiesView.start();
+daily.start();
 if(window.moonKey){
   mayAutoLoad=!trackerOnly;
   window.moonKey.load().then(key=>{

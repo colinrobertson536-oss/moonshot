@@ -8,22 +8,25 @@ const {preview,stats}=MoonStrategies;
 const day=86400000,hour=3600000;
 const now=+new Date(2026,11,10,9);
 const iso=ms=>new Date(ms).toISOString();
-const game=(n,offset=1,minutes=0,odds={A:[2,2],B:[1.91,1.91]})=>({
+const game=(n,offset=0,minutes=0,odds={A:[1.25,3.75],B:[1.2,3.6]})=>({
   id:'event'+n,start:iso(+new Date(2026,11,10+offset,14,minutes)),sportKey:'americanfootball_nfl',
   outcomes:['Home '+n,'Away '+n],title:'Home '+n+' vs Away '+n,league:'NFL',odds
 });
 const board=(events,more={})=>({at:now-hour,books:null,imported:true,events,...more});
-const even=[game(1),game(2),game(3)];
-const cohort=MoonSchedule.day(even[0]);
+const games=[game(1),game(2),game(3)];
+const cohort=MoonSchedule.day({start:now});
 
-test('one comparable $30 parlay per method, quote and cohort, independent of board order',()=>{
-  const b=board([...even,game(4,2),game(5,2),game(6,2)]);
+test('one $30 ticket per tier today, strictly increasing loss risk and independent of board order',()=>{
+  const b=board([...games,game(4,1),game(5,1),game(6,1)]);
   const untouched=structuredClone(b);
   const tickets=preview([],b,now);
   assert.deepEqual(b,untouched);
   assert.deepEqual(preview([],board(b.events.slice().reverse()),now),tickets);
-  assert.deepEqual(tickets.map(t=>t.strategy),['ev','medium','high','ev','medium','high']);
-  assert.deepEqual(tickets.map(t=>t.cohort),[cohort,cohort,cohort,...Array(3).fill(MoonSchedule.day(b.events[3]))]);
+  assert.deepEqual(tickets.map(t=>t.strategy),['low','medium','high']);
+  assert.deepEqual(tickets.map(t=>t.cohort),[cohort,cohort,cohort]);
+  assert.deepEqual(tickets.map(t=>t.probability),[.5625,.421875,.1875]);
+  assert.ok(tickets[0].loss<tickets[1].loss&&tickets[1].loss<tickets[2].loss);
+  assert.equal(new Set(tickets.map(t=>JSON.stringify(t.legs))).size,3);
   for(const t of tickets){
     const q=MoonPricing.quote(b.events,t.legs,30,b.books);
     assert.equal(t.stake,30);
@@ -36,24 +39,23 @@ test('one comparable $30 parlay per method, quote and cohort, independent of boa
     assert.equal(t.ev,q.ev);
     assert.equal(t.loss,1-t.probability);
     assert.equal(t.status,'Open');
-    assert.equal(t.probability,t.strategy==='high'?.125:.25);
-    assert.equal(t.legs.length,t.strategy==='high'?3:2);
+    assert.equal(t.legs.length,t.strategy==='medium'?3:2);
     assert.equal(new Set(t.legs.map(l=>l.id)).size,t.legs.length);
     assert.ok(t.legs.every(l=>MoonSchedule.day(l)===t.cohort));
   }
   assert.deepEqual(preview(tickets,b,now),[]);
-  assert.equal(preview([tickets[1]],b,now).length,3);
-  assert.equal(stats(tickets,now).ev.exposure,60);
-  assert.equal(stats(tickets,now).ev.roi,null);
+  assert.deepEqual(preview([tickets[1]],b,now),[]);
+  assert.equal(stats(tickets,now).low.exposure,30);
+  assert.equal(stats(tickets,now).ev.count,0);
 });
 
-test('finds highest modeled net by independent enumeration including common-book restrictions',()=>{
+test('finds maximum probability within each band by independent enumeration including common-book restrictions',()=>{
   const b=board([
-    game('a',1,0,{A:[1.42,3.6],B:[1.5,2.6],C:[1.25,4.2]}),
-    game('b',1,15,{A:[1.65,2.4],B:[1.8,2.1],C:[1.75,2.2]}),
-    game('c',1,30,{B:[2.6,1.5],C:[2.4,1.65]}),
-    game('d',1,45,{A:[1.55,2.5],B:[1.7,2.4]}),
-    game('e',1,60,{A:[1.04,900],B:[1.5,2.6]})
+    game('a',0,0,{A:[1.42,3.6],B:[1.5,2.6],C:[1.25,4.2]}),
+    game('b',0,15,{A:[1.65,2.4],B:[1.8,2.1],C:[1.75,2.2]}),
+    game('c',0,30,{B:[2.6,1.5],C:[2.4,1.65]}),
+    game('d',0,45,{A:[1.55,2.5],B:[1.7,2.4]}),
+    game('e',0,60,{A:[1.04,900],B:[1.5,2.6]})
   ],{books:['A','B'],imported:false});
   const candidates=[];
   function add(start,legs){
@@ -69,7 +71,7 @@ test('finds highest modeled net by independent enumeration including common-book
     }
   }
   add(0,[]);
-  const inBand={ev:()=>true,medium:p=>p>=.25&&p<=.50,high:p=>p>=.05&&p<.2};
+  const inBand={low:p=>p>=.5,medium:p=>p>=.25&&p<.50,high:p=>p>=.05&&p<.25};
   const selected=preview([],b,now);
   assert.equal(selected.length,3);
   for(const t of selected){
@@ -77,68 +79,116 @@ test('finds highest modeled net by independent enumeration including common-book
     assert.ok(b.books.includes(t.book));
     assert.ok(t.gross<=20000);
     assert.ok(inBand[t.strategy](t.probability));
-    const best=Math.max(...candidates.filter(q=>inBand[t.strategy](q.probability)).map(q=>q.ev));
+    const highest=Math.max(...candidates.filter(q=>inBand[t.strategy](q.probability)).map(q=>q.probability));
+    assert.equal(t.probability,highest);
+    const best=Math.max(...candidates.filter(q=>q.probability===highest).map(q=>q.ev));
     assert.ok(Math.abs(t.ev-best)<1e-10);
   }
 });
 
+test('50%, 25% and 5% are inclusive only at the lower edge and EV breaks exact probability ties',()=>{
+  const boundaries=board([game(1,0,0,{A:[1.5,3]}),game(2,0,0,{A:[1.25,3.75]})]);
+  assert.deepEqual(preview([],boundaries,now).map(t=>t.probability),[.5,.25,1/6]);
+  const high=board([
+    game(1,0,0,{A:[2,2]}),game(2,0,0,{A:[1.5,13.5]}),
+    game(3,0,0,{B:[1.01,100]}),game(4,0,0,{B:[1.01,100]})
+  ]);
+  assert.equal(preview([],high,now)[2].probability,.05);
+  const improved=game(4,0,15,{A:[1.5,4.5]});
+  const winners=preview([],board([...games,improved]),now);
+  assert.equal(winners.length,3);
+  for(const t of winners)assert.ok(t.legs.some(l=>l.id===improved.id));
+});
+
 test('no incomplete cohorts, unsupported feeds, outside books, stale prices or future information',()=>{
-  assert.deepEqual(preview([],board(even.slice(0,2)),now),[]);
+  assert.deepEqual(preview([],board(games.slice(0,2)),now),[]);
+  assert.deepEqual(preview([],board([1,2,3].map(i=>game(i,0,0,{A:[2,2]}))),now),[]);
+  assert.deepEqual(preview([],board([game(1,1),game(2,1),game(3,1)]),now),[]);
   assert.deepEqual(preview([],board([game(1,1),game(2,2),game(3,3)]),now),[]);
   for(const change of [{at:now+1},{at:now-day-1},{at:NaN},{books:[]},{books:['Other']}]){
-    assert.deepEqual(preview([],board(even,change),now),[]);
+    assert.deepEqual(preview([],board(games,change),now),[]);
   }
-  assert.equal(preview([],board(even,{at:now-day}),now).length,3);
+  assert.equal(preview([],board(games,{at:now-day}),now).length,3);
   for(const change of [
-    {priceTime:now-day-1},{priceTime:now+1},{priceTime:NaN},{start:iso(now)},{start:'invalid'},
+    {priceTime:now-day-1},{priceTime:now+1},{priceTime:NaN},{priceTime:null},{start:iso(now)},{start:'invalid'},
+    {start:iso(now-1)},{start:cohort+'T14:00:00'},{start:game(6,1).start},
     {completed:true},{live:true},{started:true},{status:'in_progress'},{status:'post'},
     {status:{type:{state:'in'}}},{cancelled:true},{in_play:true},{market:'totals'},
     {sportKey:'unsupported'},{outcomes:['A','B','Draw']},{odds:{A:[2],B:[2,0]}},{odds:{C:[2,2]}}
   ]){
-    assert.deepEqual(preview([],board([even[0],even[1],{...even[2],...change}]),now),[],JSON.stringify(change));
+    assert.deepEqual(preview([],board([games[0],games[1],{...games[2],...change}]),now),[],JSON.stringify(change));
   }
-  assert.deepEqual(preview([],board([...even,even[0]]),now),[]);
-  assert.deepEqual(preview([],board([even[0],even[1],{...even[2],outcomes:['Away 1','Home 1']}]),now),[]);
-  assert.deepEqual(preview([],board(even),Date.parse(even[0].start)),[]);
-  const exact=board([even[0],even[1],{...even[2],priceTime:now-day}]);
+  assert.deepEqual(preview([],board([...games,games[0]]),now),[]);
+  assert.deepEqual(preview([],board([games[0],games[1],{...games[2],outcomes:['Away 1','Home 1']}]),now),[]);
+  assert.deepEqual(preview([],board(games),Date.parse(games[0].start)),[]);
+  const exact=board([games[0],games[1],{...games[2],priceTime:now-day}]);
+  assert.equal(preview([],exact,now).length,3);
   assert.ok(preview([],exact,now).every(r=>r.priceSnapshot===iso(now-day)));
 });
 
+test('six-hour live and 24-hour imported cutoffs apply to the board and individual prices',()=>{
+  for(const imported of [true,false]){
+    const oldest=now-(imported?24:6)*hour;
+    for(const at of [oldest,oldest-1,now,now+1]){
+      const expected=at<oldest||at>now?0:3;
+      assert.equal(preview([],board(games,{imported,at}),now).length,expected);
+      const rows=[games[0],games[1],{...games[2],priceTime:at}];
+      assert.equal(preview([],board(rows,{imported,at:now}),now).length,expected);
+    }
+  }
+});
+
 test('freeze the day, selections and prices across reloads, timezone changes and reschedules',()=>{
-  const tickets=preview([],board(even),now);
+  const tickets=preview([],board(games),now);
   const stored=JSON.parse(JSON.stringify(tickets));
-  const moved=even.map((e,i)=>({...e,start:game(i,2).start,odds:{A:[1.5,3]}}));
+  const moved=games.map((e,i)=>({...e,start:game(i,1).start}));
+  const tomorrow=now+day;
   const newGames=[game(8),game(9),game(10)];
   assert.deepEqual(preview(stored,board(newGames),now),[]);
-  assert.deepEqual(preview(stored,board(moved),now),[]);
-  assert.deepEqual(preview(stored,board(moved.map(e=>({...e,id:'room-'+e.id,outcomes:e.outcomes.slice().reverse()}))),now),[]);
-  const travel=stored.map(r=>({...r,cohort:'2026-12-10'}));
+  assert.equal(preview([],board(moved,{at:tomorrow}),tomorrow).length,3);
+  assert.deepEqual(preview(stored,board(moved,{at:tomorrow}),tomorrow),[]);
+  const reassigned=moved.map(e=>({...e,id:'room-'+e.id,outcomes:e.outcomes.slice().reverse()}));
+  assert.deepEqual(preview(stored,board(reassigned,{at:tomorrow}),tomorrow),[]);
+  const travel=stored.map(r=>({...r,cohort:'2026-12-09'}));
   assert.deepEqual(preview(travel,board(newGames),now),[]);
   assert.deepEqual(stored,tickets);
-  assert.equal(preview(stored,board([game(11,2),game(12,2),game(13,2)]),now).length,3);
+  assert.equal(preview(stored,board([game(11,1),game(12,1),game(13,1)],{at:tomorrow}),tomorrow).length,3);
 });
 
 test('automatic results are usable directly and do not change earlier chart points',async()=>{
-  const tickets=preview([],board(even),now);
-  const checked=Date.parse(even[0].start)+2*hour;
-  const request=async()=>({events:even.map((e,i)=>({competitions:[{
+  const tickets=preview([],board(games),now);
+  const checked=Date.parse(games[0].start)+2*hour;
+  const request=async()=>({events:games.map(e=>({competitions:[{
     id:e.id,date:e.start,competitors:e.outcomes.map((name,j)=>({
       team:{displayName:name},winner:j===0,score:j===0?'28':'20'
     })),status:{type:{name:'STATUS_FINAL',completed:true,state:'post'}}
   }]}))});
   const {changes}=await MoonResults.check(tickets,{now:checked,request});
   const settled=tickets.map(t=>changes.get(t));
-  assert.ok(settled.every(t=>t.status==='Won'&&t.auto));
+  assert.deepEqual(settled.map(t=>t.status),['Won','Won','Lost']);
+  assert.ok(settled.every(t=>t.auto));
   assert.equal(stats(settled,checked-1).high.open,1);
-  assert.deepEqual(stats(settled,checked).ev.points,[{time:checked,profit:90}]);
-  assert.equal(stats(settled,checked).high.profit,210);
+  assert.deepEqual(stats(settled,checked).low.points,[{time:checked,profit:16.88}]);
+  assert.equal(stats(settled,checked).high.profit,-30);
   const wrong={...settled[2],status:'Lost',legs:settled[2].legs.map((l,i)=>({
     ...l,checked:checked+i*hour,final:{status:'Lost'}
   }))};
   assert.deepEqual(stats([wrong],checked+3*hour).high.points,[{time:checked,profit:-30}]);
-  const later={...settled[2],legs:settled[2].legs.map((l,i)=>({...l,checked:checked+i*hour}))};
-  assert.equal(stats([later],checked+hour).high.open,1);
-  assert.deepEqual(stats([later],checked+2*hour).high.points,[{time:checked+2*hour,profit:210}]);
+  const later={...settled[1],legs:settled[1].legs.map((l,i)=>({...l,checked:checked+i*hour}))};
+  assert.equal(stats([later],checked+hour).medium.open,1);
+  assert.deepEqual(stats([later],checked+2*hour).medium.points,[{time:checked+2*hour,profit:28.59}]);
+});
+
+test('legacy EV ledger remains readable in a separate statistics call and is never relabeled',()=>{
+  const daily=preview([],board(games),now);
+  const archive=daily.map((r,i)=>({...r,strategy:i?r.strategy:'ev',status:'Lost',settledAt:iso(now)}));
+  const before=structuredClone(archive);
+  const old=stats(archive,now),current=stats(daily,now);
+  assert.equal(old.low.count,0);
+  assert.equal(current.ev.count,0);
+  for(const id of ['ev','medium','high'])assert.equal(old[id].profit,-30);
+  for(const id of ['low','medium','high'])assert.equal(current[id].exposure,30);
+  assert.deepEqual(archive,before);
 });
 
 test('365 days of enrollment, settled ROI, exposure, time-sorted profit, drawdown and voids',()=>{
