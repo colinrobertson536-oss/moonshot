@@ -1,3 +1,5 @@
+**Moonshot 1.6.3** gives Strategies an independent odds feed and a dedicated file importer. Each strategy builds its own paper ticket without reading Tracker tickets, Weekend backups or personal book filters. Today’s tickets and their price source appear above the 365-day results. Existing comparisons keep their original prices and outcomes.
+
 **Moonshot 1.6.2** adds a separate $30 single favorite alongside the three daily paper parlays. Compare the single with the low-risk parlay on matching dates. Past dates stay as saved. The original expected-value comparison is retired and no longer graded. Desktop upgrades verify the original JSON in Downloads before clearing those records. Tracker and settings stay intact.
 
 **Moonshot 1.6.1** compares low, medium and high risk by estimated win probability. Opt in to daily paper tracking while Moonshot is open. Tracking uses existing prices, saves one complete set per qualifying day and leaves missing dates empty. The earlier expected-value comparisons remain in Legacy strategies.

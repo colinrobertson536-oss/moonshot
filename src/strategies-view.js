@@ -14,8 +14,19 @@
   const sign=n=>n<0?'negative':n>0?'positive':'';
   const pct=p=>p==null?'—':(100*p).toFixed(1)+'%';
 
-  function mount(root,{esc,money,notify,report,daily}){
+  // Preserve which side of a tier boundary the estimate falls on when rounding.
+  function chance(p){
+    const label=MoonPricing.percent(p);
+    if(['5%','25%','50%','75%','95%'].includes(label)){
+      const rounded=parseFloat(label)/100;
+      if(p!==rounded)return (p<rounded?'&lt;':'&gt;')+label;
+    }
+    return label;
+  }
+
+  function mount(root,{esc,money,notify,report,daily,loadPrices}){
     const signed=n=>(n>0?'+':'')+money(n);
+    const input=document.getElementById('strategyFile');
     let preview=null,errorText='',limit=6;
 
     function summary(id,s){
@@ -76,11 +87,12 @@
         <div class="between wrap"><h3>${rules[r.strategy][0]}</h3>${isPreview?'':`<strong class="${sign(net)}">${esc(r.status)}${net==null?'':' · '+signed(net)}</strong>`}</div>
         <small>${r.picks.length===1?'Single':r.picks.length+' legs'} · ${esc(r.book)} · ${money(r.stake)} paper</small>
         <ul>${legs}</ul>
-        <div class="st-prices"><div><small>Est. win</small><b>${MoonPricing.percent(r.probability)}</b></div>
-        <div><small>Est. loss</small><b class="negative">${MoonPricing.percent(1-r.probability)}</b></div>
+        <div class="st-prices"><div><small>Est. win</small><b>${chance(r.probability)}</b></div>
+        <div><small>Est. loss</small><b class="negative">${chance(1-r.probability)}</b></div>
         <div><small>Break-even</small><b>${MoonPricing.percent(r.stake/r.gross)}</b></div></div>
         <p>${money(r.gross)} estimated return if won</p>
         <details id="st-${isPreview?'preview':'daily'}-${esc(r.cohort)}-${esc(r.strategy)}"><summary>Prices · ${local.format(new Date(r.priceSnapshot))}</summary>
+        <small>${esc(r.marketSource||r.source||'Saved snapshot')}${r.gamesCompared?' · '+esc(String(r.gamesCompared))+' games compared':''}</small>
         ${r.picks.map(p=>`<small>${esc(p)}</small>`).join('')}</details>
       </article>`;
     }
@@ -166,7 +178,8 @@
       const state=daily.state();
       const {history,enabled,busy,problem,source,message,last}=state;
       const now=Date.now(),today=MoonSchedule.day({start:now});
-      const saved=history.some(r=>r.cohort===today);
+      const current=history.filter(r=>r.cohort===today),past=history.filter(r=>r.cohort!==today);
+      const saved=current.length>0;
       if(enabled||saved||problem||preview?.[0]?.cohort!==today)preview=null;
       const expanded=new Set([...root.querySelectorAll('details[open]')].map(el=>el.id));
       const focused=root.contains(document.activeElement)?document.activeElement.id:'';
@@ -174,31 +187,36 @@
       const fallback=saved?'Today’s comparison is saved.':enabled?'Waiting for a complete set for today.':'Preview a complete set to compare today’s tickets.';
       root.innerHTML=`<div class="heading"><div><h1>Strategies <span>· Paper only</span></h1>
         <p class="muted">${full.format(now)} · Local times · ${esc(source||'No recent board loaded')}</p></div>
-        ${preview||enabled||saved||problem?'':'<button class="primary" id="strategyPreview">Preview today</button>'}</div>
+        ${saved||problem?'':`<div class="row wrap"><button class="secondary" id="strategyImport">Import strategy odds</button>
+          ${preview||enabled?'':'<button class="primary" id="strategyPreview">Preview today</button>'}</div>`}</div>
         <div class="panel st-daily">
           <div><label class="check" for="strategyAuto"><input type="checkbox" id="strategyAuto" aria-describedby="strategyTerms"
            ${enabled?'checked':''} ${problem?'disabled':''}> Track daily automatically</label>
-           <p class="muted" id="strategyTerms">Keep Moonshot open. Automatic tracking uses recent prices already loaded. It never requests paid odds. Your normal startup refresh setting still applies and may use credits.</p>
+           <p class="muted" id="strategyTerms">Keep Moonshot open. With tracking on, fresh odds from the live feed or a strategy file can save today’s set automatically. Strategies never requests paid odds. Startup refresh may use credits.</p>
           </div>
           <div class="st-budget"><b>$30 per ticket · $10 each</b>
            <p class="muted">All four can lose. That costs $120 on paper, or $40 per person.</p></div>
         </div>
         <div id="strategyMessage" role="status">${esc(problem||errorText||message||fallback)}</div>
-        <div class="st-note"><p>Today’s comparison uses one parlay per risk tier and a separate single favorite. Each parlay ranks first for estimated win chance in its range. Even favorites can lose.</p>
+        <div class="st-note"><p>Each strategy builds its own ticket from pregame odds. Your Tracker, Weekend picks and book filters have no influence. Different strategies can pick the same team.</p>
         <details id="strategyMethod"><summary>How the comparison works</summary>
+          <p>Each parlay has the highest estimated win chance in its range. Low starts at 50%, medium runs from 25% to under 50%, and high runs from 5% to under 25%. The single picks the strongest favorite.</p>
           <p>Moonshot checks at startup, at local midnight, every 15 minutes, when this window becomes visible and when odds arrive. Live prices expire after six hours and timestamped imports after 24 hours.</p>
-          <p>We consider the first 24 eligible pregame events today and compare two- and three-leg parlays. Each ticket uses the best total return at a single selected book that quotes all its legs. Estimated returns include the stake. Actual prices and parlay rules can differ.</p>
+          <p>Import strategy odds accepts a timestamped JSON moneyline board for Strategies only. A file’s source and timestamp come from the file itself.</p>
+          <p>We consider up to 24 eligible pregame events today in start order and compare two- and three-leg parlays. Moonshot checks every book on the feed and picks the best return at one book quoting all legs. Estimated returns include the stake. Actual prices and parlay rules can differ.</p>
           <p>We remove each book’s margin from both moneylines and average the estimates. Multiplying chances assumes independent outcomes. Correlated games can make that inaccurate. The tiers can share games.</p>
           <p>The single is a separate $30 paper ticket. Break-even is the win rate needed to cover the stake at that price. A higher win rate can still produce a loss.</p>
           <p>Each new set has four tickets. Earlier three-ticket dates stay unchanged. Prices stay fixed and each date can be saved once. This device keeps Strategies separate from Tracker. ESPN score checks use no odds credits. Unverified games stay pending.</p>
           <p>Stats include tickets saved in the last 365 days. ROI divides settled profit by settled stakes. Drawdown is the largest drop from a previous peak. The chart uses the time each result was first verified.</p>
         </details>${missedDays(state)}</div>
         ${preview?previewPanel():''}
+        ${saved?`<section class="st-today"><h2 class="st-heading">Today’s strategy tickets</h2>
+          <div class="st-grid${current.length===3?' st-three':''}">${ids.map(id=>current.find(r=>r.strategy===id)).filter(Boolean).map(r=>card(r,false)).join('')}</div></section>`:''}
         <div class="between wrap st-heading"><h2>Last 365 days</h2>
           <div class="row wrap"><small id="strategyStatus" role="status">${esc(busy?'Checking ESPN scores…':last||'ESPN results · No odds credits')}</small>
           <button class="secondary" id="strategyCheck" ${busy||problem||!checkable?'disabled':''}>Check now</button></div></div>
         ${portfolio(history,now)}
-        ${history.length?`<h2 class="st-heading">Saved comparisons · All dates</h2>${groups(history,false)}`:''}`;
+        ${past.length?`<h2 class="st-heading">Earlier comparisons</h2>${groups(past,false)}`:''}`;
       for(const el of root.querySelectorAll('details'))if(expanded.has(el.id))el.open=true;
       if(focused)document.getElementById(focused)?.focus({preventScroll:true});
     }
@@ -208,6 +226,18 @@
       report(error);
       render();
     }
+    input.addEventListener('change',async()=>{
+      const file=input.files?.[0];
+      if(!file)return;
+      input.value='';
+      try{
+        if(file.size>12*1024*1024)throw new Error('Select a strategy odds file under 12 MB.');
+        loadPrices(await file.text());
+        preview=null;
+        daily.refresh();
+        notify('Prices loaded for Strategies only');
+      }catch(error){fail(error);}
+    });
     root.addEventListener('change',event=>{
       if(event.target.id!=='strategyAuto')return;
       errorText='';preview=null;
@@ -219,6 +249,7 @@
       try{
         errorText='';
         switch(button.id){
+          case 'strategyImport':input.click();return;
           case 'strategyCheck':await daily.check(true);break;
           case 'strategyMore':limit+=6;break;
           case 'strategyPreview':{

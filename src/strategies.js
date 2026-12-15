@@ -124,7 +124,11 @@
     if(!strategies.every(s=>best[s]))return [];
     const created=new Date(now).toISOString();
     const snapshot=new Date(Math.min(board.at,...rows.map(g=>g.at))).toISOString();
-    return strategies.map(s=>record(s,today,best[s],board,created,snapshot));
+    return strategies.map(s=>({
+      ...record(s,today,best[s],board,created,snapshot),
+      marketSource:board.marketSource||(board.imported?'Strategy snapshot':'Live feed'),
+      gamesCompared:rows.length
+    }));
   }
 
   function decided(r){

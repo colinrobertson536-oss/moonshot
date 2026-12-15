@@ -78,10 +78,14 @@
       source='No odds loaded';
       try{board=currentBoard();}
       catch{source='No recent board available';}
-      if(board)source=(board.imported?'Imported':'Loaded')+' board · '+board.events.length+' games · '+stamp(board.at);
+      if(board)source=(board.marketSource||'Pregame board')+' · '+board.events.length+' games · '+stamp(board.at);
       const none=reason=>{message=reason;return [];};
-      if(data.history.some(t=>t.cohort===today))return none('Today’s paper comparison is saved. The next comparison starts on a new local date.');
-      if(!board)return none('Waiting for fresh odds already loaded in Moonshot.');
+      const saved=data.history.find(t=>t.cohort===today);
+      if(saved){
+        source=(saved.marketSource||saved.source||'Saved prices')+' · '+(saved.gamesCompared?saved.gamesCompared+' games compared · ':'')+stamp(saved.priceSnapshot);
+        return none('Today’s tickets are saved. New prices won’t change them.');
+      }
+      if(!board)return none('Waiting for a live odds feed or a strategy price file. No tickets have been created today.');
       const maxAge=(board.imported?24:6)*3600000;
       if(!Number.isFinite(board.at)||board.at>now||now-board.at>maxAge)return none('No fresh board. The loaded odds expired or have an invalid time.');
       if(!board.events.some(e=>day(e.start)===today&&Date.parse(e.start)>now))
