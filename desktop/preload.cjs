@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('moonRoom', payload =>
   ipcRenderer.invoke('room:request', payload));
 contextBridge.exposeInMainWorld('moonArchiveComparison', text =>
   ipcRenderer.invoke('archive:comparison', text));
+contextBridge.exposeInMainWorld('moonPaperBrief', summary =>
+  ipcRenderer.invoke('paper:brief', summary));
 
 async function savedKey(action, value) {
   try {

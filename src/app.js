@@ -931,7 +931,29 @@ MoonDraft.mount($('board'),panelOptions);
 MoonPicks.mount($('picks'),panelOptions);
 load([],'None');
 const trackerOnly=location.hash==='#tracker';
+const strategiesOnly=location.hash==='#strategies';
 if(trackerOnly)nav('tracker');
+if(strategiesOnly)nav('strategies');
+// Keep only graded strategy totals and open markers on this PC. No odds provider
+// is consulted by this export. A damaged store must not erase a good snapshot.
+if(window.moonPaperBrief){
+  let last='',lastAt=0,shown=false;
+  function publishBrief(){
+    const {history,problem,busy}=daily.state();
+    if(problem||busy)return;
+    const now=Date.now();
+    const brief=MoonBrief.build(history,now), fingerprint=JSON.stringify(brief);
+    if(last===fingerprint&&now-lastAt<10*60*1000)return;
+    last=fingerprint;lastAt=now;
+    window.moonPaperBrief(brief).catch(()=>{
+      last='';
+      if(!shown)notify('Morning summary unavailable. Your strategy history is unchanged.');
+      shown=true;
+    });
+  }
+  daily.onChange(publishBrief);
+  publishBrief();
+}
 paper.start();
 daily.start();
 if(window.moonArchiveComparison){
@@ -940,7 +962,7 @@ if(window.moonArchiveComparison){
     .catch(()=>notify('Could not finish archiving the previous comparison. Its records stay outside active tracking.',20000));
 }
 if(window.moonKey){
-  mayAutoLoad=!trackerOnly;
+  mayAutoLoad=!trackerOnly&&!strategiesOnly;
   window.moonKey.load().then(key=>{
     if(!restoring||!key||sessionKey)return;
     remember=true;

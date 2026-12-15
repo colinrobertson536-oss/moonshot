@@ -1,3 +1,7 @@
+**Moonshot 1.6.4** organizes Strategies into Today, Performance and History. Review shared games before saving. Compare settled results over 7, 30, 90 or 365 days and filter prior comparisons by strategy and status. A missing or stale board now explains why there is no preview. Score checks wait for a game to start.
+
+The desktop app saves a small local summary of paper strategy results for the morning report. It excludes the personal Tracker, picks, odds, account details and credentials. Launching with `--strategies` opens this view without automatically loading paid odds.
+
 **Moonshot 1.6.3** gives Strategies an independent odds feed and a dedicated file importer. Each strategy builds its own paper ticket without reading Tracker tickets, Weekend backups or personal book filters. Today’s tickets and their price source appear above the 365-day results. Existing comparisons keep their original prices and outcomes.
 
 **Moonshot 1.6.2** adds a separate $30 single favorite alongside the three daily paper parlays. Compare the single with the low-risk parlay on matching dates. Past dates stay as saved. The original expected-value comparison is retired and no longer graded. Desktop upgrades verify the original JSON in Downloads before clearing those records. Tracker and settings stay intact.

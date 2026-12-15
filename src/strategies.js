@@ -2,7 +2,8 @@
 // rebuild a past ticket from today's prices or use an outcome to rank a pick.
 ;(() => {
   'use strict';
-  const strategies=['low','medium','high','single'], stake=30, windowMs=365*86400000;
+  const strategies=['low','medium','high','single'], stake=30;
+  const periods=Object.freeze([7,30,90,365]);
   const time=x=>typeof x==='string'?Date.parse(x):Number.isFinite(x)?x:NaN;
   const cents=x=>Math.round((x+Number.EPSILON*x)*100);
   const order=(a,b)=>a<b?-1:a>b?1:0;
@@ -141,18 +142,25 @@
     return time(r.settledAt??r.resolvedAt);
   }
 
+  // Use the same settlement time and cent rounding in the ticket list, the
+  // matched comparison and the chart. A future confirmation is still open.
+  function result(r,now){
+    const at=decided(r),winCents=cents(r.gross)-stake*100;
+    if(r.status==='Void'&&!(at>now))return {status:'Void',netCents:null,winCents};
+    if(!['Won','Lost'].includes(r.status)||!(at>=time(r.created)&&at<=now))
+      return {status:'Open',netCents:null,winCents};
+    return {status:r.status,netCents:r.status==='Won'?winCents:-stake*100,winCents,at};
+  }
+
   function summary(rows,now){
     let open=0,wins=0,losses=0,voids=0;
     const outcomes=new Map();
     for(const r of rows){
-      const at=decided(r);
-      if(r.status==='Void'&&!(at>now)){voids++;continue;}
-      if(!['Won','Lost'].includes(r.status)||!(at>=time(r.created)&&at<=now)){
-        open++;continue;
-      }
-      if(r.status==='Won')wins++;else losses++;
-      const delta=(r.status==='Won'?cents(r.gross):0)-stake*100;
-      outcomes.set(at,(outcomes.get(at)||0)+delta);
+      const {status,at,netCents}=result(r,now);
+      if(status==='Void'){voids++;continue;}
+      if(status==='Open'){open++;continue;}
+      if(status==='Won')wins++;else losses++;
+      outcomes.set(at,(outcomes.get(at)||0)+netCents);
     }
     let balance=0,peak=0,drawdown=0;
     const points=[];
@@ -170,16 +178,45 @@
       drawdown:drawdown/100,points};
   }
 
-  function stats(history,now=Date.now()){
-    const groups=Object.fromEntries(strategies.map(s=>[s,[]]));
-    for(const r of Array.isArray(history)?history:[]){
+  function recent(history,now,days){
+    const since=now-days*86400000;
+    return (Array.isArray(history)?history:[]).filter(r=>{
       const created=time(r?.created);
-      if(!Object.hasOwn(groups,r?.strategy)||r.stake!==stake||!(created>now-windowMs&&created<=now)||
-         !Number.isFinite(r.gross)||r.gross<stake||MoonPricing.overCap(r.gross))continue;
-      groups[r.strategy].push(r);
-    }
+      return strategies.includes(r?.strategy)&&r.stake===stake&&created>since&&created<=now&&
+        Number.isFinite(r.gross)&&r.gross>=stake&&!MoonPricing.overCap(r.gross);
+    });
+  }
+
+  function byStrategy(records,now){
+    const groups=Object.fromEntries(strategies.map(s=>[s,[]]));
+    for(const r of records)groups[r.strategy].push(r);
     return Object.fromEntries(Object.entries(groups).map(([s,rows])=>[s,summary(rows,now)]));
   }
 
-  globalThis.MoonStrategies=Object.freeze({preview,stats});
+  function stats(history,now=Date.now()){
+    return byStrategy(recent(history,now,365),now);
+  }
+
+  // Select by save time once so totals, chart and benchmark share a window.
+  // Only count a matched date when both the parlay and the single settled.
+  function performance(history,now,days=365){
+    if(!periods.includes(days))throw new RangeError('Unknown strategy period.');
+    const records=recent(history,now,days),dates=new Map();
+    for(const r of records){
+      if(!dates.has(r.cohort))dates.set(r.cohort,{});
+      dates.get(r.cohort)[r.strategy]=r;
+    }
+    let participating=0;
+    const pairs=[];
+    for(const {low,single} of dates.values()){
+      if(!low||!single)continue;
+      participating++;
+      if(result(low,now).netCents!==null&&result(single,now).netCents!==null)pairs.push(low,single);
+    }
+    const {low,single}=byStrategy(pairs,now);
+    return {stats:byStrategy(records,now),total:summary(records,now),
+      matched:{low,single,participating,saved:dates.size}};
+  }
+
+  globalThis.MoonStrategies=Object.freeze({preview,stats,periods,performance,result});
 })();

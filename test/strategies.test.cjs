@@ -245,3 +245,50 @@ test('365 days of enrollment, settled ROI, exposure, time-sorted profit, drawdow
   assert.deepEqual(result.points,[{time:now-hour,profit:-5}]);
   assert.deepEqual(stats(batch.reverse(),now).low,result);
 });
+
+test('performance uses a rolling save-time window, including its chart and matched comparison',()=>{
+  const rows=[1,7,30,90,365,-1].flatMap(age=>preview([],board(games),now).map(r=>({
+    ...r,cohort:MoonSchedule.day({start:now-age*day}),created:iso(now-age*day),
+    status:r.strategy==='single'?'Won':'Lost',settledAt:iso(now-hour)
+  })));
+  const saved=structuredClone(rows);
+  for(const [i,days] of [7,30,90,365].entries()){
+    const {total,stats:detail,matched}=MoonStrategies.performance(rows,now,days);
+    const n=i+1;
+    assert.equal(total.count,n*4);
+    assert.equal(total.profit,n*(-90+7.50));
+    assert.equal(total.roi,total.profit/(120*n));
+    assert.equal(matched.saved,n);
+    assert.equal(matched.participating,n);
+    assert.equal(matched.low.settled,n);
+    assert.equal(matched.single.profit,7.50*n);
+    assert.deepEqual(detail.low.points,[{time:now-hour,profit:-30*n}]);
+  }
+  assert.deepEqual(MoonStrategies.performance(rows,now).stats,stats(rows,now));
+  assert.deepEqual(rows,saved);
+});
+
+test('only verified pairs count toward the benchmark, while combined ROI weights every settled stake',()=>{
+  const rows=[1,2,3,4,5].flatMap(age=>preview([],board(games),now)
+    .filter(r=>r.strategy!=='single'||age!==5)
+    .map(r=>({...r,cohort:MoonSchedule.day({start:now-age*day}),created:iso(now-age*day),
+      status:r.strategy==='single'?['','Won','Open','Void','Won'][age]:r.strategy==='low'?'Lost':'Open',
+      settledAt:iso(now+(r.strategy==='single'&&age===4?1:-1)*hour),gross:82.105})));
+  const {total,matched}=MoonStrategies.performance(rows,now,7);
+  assert.equal(matched.saved,5);
+  assert.equal(matched.participating,4);
+  assert.equal(matched.low.settled,1);
+  assert.equal(matched.low.profit,-30);
+  assert.equal(matched.single.profit,52.11);
+  assert.equal(total.count,19);
+  assert.equal(total.settled,6);
+  assert.equal(total.voids,1);
+  assert.equal(total.open,12);
+  assert.equal(total.exposure,360);
+  assert.equal(total.profit,-97.89);
+  assert.equal(total.roi,-9789/18000);
+  assert.equal(MoonStrategies.result(rows[3],now).netCents,5211);
+  const later=MoonStrategies.performance(rows,now+hour,7);
+  assert.equal(later.matched.single.settled,2);
+  assert.equal(later.total.profit,-45.78);
+});

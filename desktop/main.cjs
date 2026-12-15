@@ -35,7 +35,8 @@ function openWindow() {
   main.webContents.on('will-attach-webview', event => event.preventDefault());
   if (!smoke) main.once('ready-to-show', () => main?.show());
   main.on('closed', () => { main = null; });
-  const loaded = trackerOnly ? main.loadFile(file,{hash:'tracker'}) : main.loadFile(file);
+  const target = trackerOnly ? 'tracker' : !smoke && process.argv.includes('--strategies') ? 'strategies' : '';
+  const loaded = target ? main.loadFile(file,{hash:target}) : main.loadFile(file);
   if (smoke) {
     // CI tests the release executable in an isolated temporary profile.
     // No command source, file path or URL is supplied by the caller.
@@ -98,6 +99,10 @@ app.whenReady().then(() => {
   ipcMain.handle('archive:comparison', (event, text) => {
     allowLocalApp(event);
     return require('./archive.cjs').backup(app.getPath('downloads'),text);
+  });
+  ipcMain.handle('paper:brief', (event, summary) => {
+    allowLocalApp(event);
+    if (!smoke) require('./brief.cjs').publish(app.getPath('userData'), summary);
   });
   ipcMain.handle('room:request', (event, payload) => {
     allowLocalApp(event);
