@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('moonScores', (sportKey, date) =>
   ipcRenderer.invoke('scores:get', sportKey, date));
 contextBridge.exposeInMainWorld('moonRoom', payload =>
   ipcRenderer.invoke('room:request', payload));
+contextBridge.exposeInMainWorld('moonArchiveComparison', text =>
+  ipcRenderer.invoke('archive:comparison', text));
 
 async function savedKey(action, value) {
   try {

@@ -60,9 +60,9 @@ const bookTag=name=>{
   const tone=palette[allBooks().indexOf(name)%palette.length]||palette[0];
   return `<span class="book"><span aria-hidden="true" style="--badge:${tone}" class="emblem">${esc(name[0].toUpperCase())}</span>${esc(name)}</span>`;
 };
-function notify(text){
+function notify(text,duration=3000){
   $('toast').textContent=text;$('toast').hidden=false;
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3000);
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,duration);
 }
 function show(title,body){
   html('contents',`<div class="between"><h2 id="dialogtitle">${title}</h2><button class="iconbtn" data-action="close" aria-label="Close">${icon('x')}</button></div>${body}<div id="error" class="alert" role="alert"></div>`);
@@ -932,6 +932,11 @@ const trackerOnly=location.hash==='#tracker';
 if(trackerOnly)nav('tracker');
 paper.start();
 daily.start();
+if(window.moonArchiveComparison){
+  Promise.resolve().then(()=>MoonRetire.move(localStorage,window.moonArchiveComparison))
+    .then(count=>{if(count)notify(count+' previous strategy tickets archived in Downloads and removed from active storage.',20000);})
+    .catch(()=>notify('Could not finish archiving the previous comparison. Its records stay outside active tracking.',20000));
+}
 if(window.moonKey){
   mayAutoLoad=!trackerOnly;
   window.moonKey.load().then(key=>{

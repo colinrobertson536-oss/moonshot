@@ -1,8 +1,8 @@
-// Forward paper test. All three searches see the same pregame slate. Never
+// Forward paper test. The three parlays and single share a pregame slate. Never
 // rebuild a past ticket from today's prices or use an outcome to rank a pick.
 ;(() => {
   'use strict';
-  const strategies=['low','medium','high'], stake=30, windowMs=365*86400000;
+  const strategies=['low','medium','high','single'], stake=30, windowMs=365*86400000;
   const time=x=>typeof x==='string'?Date.parse(x):Number.isFinite(x)?x:NaN;
   const cents=x=>Math.round((x+Number.EPSILON*x)*100);
   const order=(a,b)=>a<b?-1:a>b?1:0;
@@ -47,7 +47,9 @@
         const picks=games.map((g,i)=>g.choices[(mask>>i)&1]);
         const p=picks.reduce((total,q)=>total*q.probability,1);
         if(p<.05)continue;
-        const name=p>=.50?'low':p>=.25?'medium':'high';
+        const single=games.length===1;
+        if(single&&!MoonPricing.side(games[0].event,mask).favorite)continue;
+        const name=single?'single':p>=.50?'low':p>=.25?'medium':'high';
         let gross=0;
         for(const book of books){
           const amount=picks.reduce((total,q)=>total*q.returns[book],stake);
@@ -61,6 +63,7 @@
       }
     }
     for(let i=0;i<rows.length;i++){
+      consider([rows[i]]);
       for(let j=i+1;j<rows.length;j++){
         consider([rows[i],rows[j]]);
         for(let k=j+1;k<rows.length;k++)consider([rows[i],rows[j],rows[k]]);
@@ -164,9 +167,7 @@
   }
 
   function stats(history,now=Date.now()){
-    // The UI supplies the archived EV ledger in a separate call. Never enroll
-    // another EV record or reinterpret it as today's lower-risk method.
-    const groups={low:[],medium:[],high:[],ev:[]};
+    const groups=Object.fromEntries(strategies.map(s=>[s,[]]));
     for(const r of Array.isArray(history)?history:[]){
       const created=time(r?.created);
       if(!Object.hasOwn(groups,r?.strategy)||r.stake!==stake||!(created>now-windowMs&&created<=now)||

@@ -95,6 +95,10 @@ app.whenReady().then(() => {
     allowLocalApp(event);
     return scoreRequest(sportKey, date);
   });
+  ipcMain.handle('archive:comparison', (event, text) => {
+    allowLocalApp(event);
+    return require('./archive.cjs').backup(app.getPath('downloads'),text);
+  });
   ipcMain.handle('room:request', (event, payload) => {
     allowLocalApp(event);
     return roomRequest(payload);

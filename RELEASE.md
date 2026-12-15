@@ -1,3 +1,5 @@
+**Moonshot 1.6.2** adds a separate $30 single favorite alongside the three daily paper parlays. Compare the single with the low-risk parlay on matching dates. Past dates stay as saved. The original expected-value comparison is retired and no longer graded. Desktop upgrades verify the original JSON in Downloads before clearing those records. Tracker and settings stay intact.
+
 **Moonshot 1.6.1** compares low, medium and high risk by estimated win probability. Opt in to daily paper tracking while Moonshot is open. Tracking uses existing prices, saves one complete set per qualifying day and leaves missing dates empty. The earlier expected-value comparisons remain in Legacy strategies.
 
 **Moonshot 1.6.0** adds Weekend and Strategies. Generate or shuffle up to ten same-day paper parlays on an existing board. Compare three approaches on equal paper stakes over the next year. Track results in separate histories. New tickets start at $30 with a three-way breakdown. Tracker supports a preview, export and undo for a verified replacement batch. Singles remain available in Free Money.
