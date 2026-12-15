@@ -4,7 +4,8 @@
   const prefsKey='moonshot.checkScores.v1';
   const results=MoonResults;
   const iso=day=>day?day.slice(0,4)+'-'+day.slice(4,6)+'-'+day.slice(6):'';
-  function create({$,html,esc,btn,icon,metric,money,moment,sign,read,write,notify,show,close,report}){
+  const stamp=value=>new Date(value).toLocaleString('en-US',{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  function create({$,html,esc,btn,icon,metric,money,moment,sign,read,board,write,notify,show,close,report}){
     let enabled=true,busy=false,last='',generation=0,repeat=false;
     try{enabled=localStorage.getItem(prefsKey)!=='off';}catch{}
     const hasDates=r=>r.legs.some(leg=>leg?.legacy&&results.supported(leg));
@@ -13,11 +14,11 @@
     function describe(leg){
       if(!results.supported(leg))return ['Manual','No automatic score coverage'];
       if(leg.legacy&&!leg.date)return ['Set date','Older ticket · Confirm the event date'];
-      if(leg.final)return [leg.final.status,leg.final.score];
-      const time=leg.legacy?iso(leg.date)+' ET':moment(leg.start);
+      const time=leg.legacy?iso(leg.date)+' ET':stamp(leg.start);
+      if(leg.final)return [leg.final.status,time+' · '+leg.final.score];
       if(leg.failed)return ['Retry','Scores unavailable · '+time];
       if(leg.legacy?leg.date>results.day(Date.now()):Date.parse(leg.start)>Date.now())return ['Upcoming',time];
-      if(leg.checked&&leg.checked-(leg.legacy?Date.parse(iso(leg.date)):Date.parse(leg.start))>12*3600000)
+      if(leg.checked&&(leg.legacy?leg.date<results.day(leg.checked):leg.checked-Date.parse(leg.start)>12*3600000))
         return ['Review','No verified final · '+time];
       return ['Pending',time+' · Waiting for a final'];
     }
@@ -30,10 +31,13 @@
       }).join('');
       const won=legs.filter(l=>l?.final?.status==='Won').length;
       const lost=legs.filter(l=>l?.final?.status==='Lost').length;
-      const progress=won+lost?` · ${won} won · ${lost} lost`:'';
+      const review=legs.filter(l=>['Manual','Set date','Review'].includes(describe(l)[0])).length;
+      const pending=legs.length-won-lost-review;
+      const progress=[[won,'won'],[lost,'lost'],[pending,'pending'],[review,'to review']]
+        .filter(([n])=>n>0).map(([n,name])=>' · '+n+' '+name).join('');
       const dateNeeded=needsDate(r),covered=legs.some(results.supported);
       const manualNeeded=legs.some(l=>!results.supported(l)||describe(l)[0]==='Review');
-      const state=manual?'Manual result':r.auto?'Auto-graded':dateNeeded?'Game date needed':manualNeeded?'Review picks':enabled?'Awaiting finals':'Auto-check off';
+      const state=manual?'Manual result':r.auto?(r.status==='Won'?'Would have won':'Would have lost'):dateNeeded?'Game date needed':manualNeeded?'Review picks':enabled?'Awaiting finals':'Auto-check off';
       const payout=r.status==='Won'?money(r.gross-r.stake)+' net':r.status==='Lost'?money(-r.stake)+' net':
         r.status==='Void'?'Stake returned':money(r.gross)+' potential return';
       return `<article class="panel section score-ticket">
@@ -41,7 +45,7 @@
           <div class="row"><small>${state}</small>
           <select class="grade" data-grade="${esc(r.status)}" aria-label="Ticket ${i+1} result" data-result="${i}">${['Open','Won','Lost','Void'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select>
           ${btn('remove','Remove','trash-2','iconbtn',i)}</div></div>
-        <p class="note">${esc(r.source)} · ${moment(r.created)} · ${money(r.stake)} stake · <strong class="${r.status==='Won'?'positive':r.status==='Lost'?'negative':''}">${payout}</strong></p>
+        <p class="note">Saved ${stamp(r.created)} · ${esc(r.source)} · ${money(r.stake)} stake · <strong class="${r.status==='Won'?'positive':r.status==='Lost'?'negative':''}">${payout}</strong>${r.status==='Lost'?' · '+money(r.gross)+' if all picks had won':''}</p>
         ${!manual&&dateNeeded?'<p class="hint">This ticket was saved without start times. Confirm the dates once to check these picks.</p>':''}
         ${!manual&&r.status==='Open'&&manualNeeded?'<p class="hint">Some picks have no verified winner. Use the result menu to settle this ticket yourself.</p>':''}
         <div class="row score-controls">${manual&&covered?btn('resumeGrades','Resume auto-check','rotate-ccw','secondary',i):''}
@@ -126,7 +130,12 @@
       const r=read()[i];
       const inputs=r.legs.map((leg,j)=>{
         if(!leg?.legacy||!results.supported(leg))return '';
-        return `<label class="score-date">${esc(r.picks[j])}<input type="date" data-scoredate="${j}" value="${iso(leg.date||results.day(r.created))}" required></label>`;
+        const suggested=!leg.date&&MoonScoreboard.boardDate(leg,board());
+        const day=leg.date||results.day(suggested||r.created);
+        const hint=leg.date?'Previously confirmed':suggested?'Matched on your odds board':'Defaults to the day saved · Check this date';
+        return `<div class="score-date"><label for="legDate${j}">${esc(r.picks[j])}</label>
+          <div class="row"><input type="date" id="legDate${j}" data-scoredate="${j}" value="${iso(day)}" required>
+          ${btn('legToday','Today','','secondary',j)}</div><small>${hint}</small></div>`;
       }).join('');
       show('Confirm game dates',`<p>Older tickets didn’t save start times. Check each game date in Eastern time. For new tickets, Moonshot saves the date automatically.</p>
         ${inputs}<div class="row">${btn('close','Cancel')}${btn('confirmDates','Confirm & check','check','primary',i)}</div>`);
@@ -134,6 +143,11 @@
     const actions={
       checkGrades:()=>check(true),
       ticketDates:showDates,
+      legToday(i){
+        const input=$('legDate'+i);
+        input.value=iso(results.day(Date.now()));
+        input.closest('.score-date').querySelector('small').textContent='Today in Eastern time';
+      },
       confirmDates(i){
         const dates=[];
         for(const el of $('contents').querySelectorAll('[data-scoredate]'))dates[Number(el.dataset.scoredate)]=el.value.replaceAll('-','');

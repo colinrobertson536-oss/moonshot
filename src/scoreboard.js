@@ -22,6 +22,9 @@
     const text = input.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i')
       .replace(/[.'’‘ʼʻ]/g, '').replace(/[\s\p{Pd}]+/gu, ' ').trim();
     if (sportKey === ufc) return text === 'carlos diego ferreira' ? 'diego ferreira' : text;
+    if (/^basketball_w?ncaab$/.test(sportKey) && /^(?:tenn|tennessee|ut) martin skyhawks$/.test(text)) {
+      return 'ut martin skyhawks';
+    }
     return text.replace(/\bstate\b/g, 'st').replace(/^saint /, 'st ').replace(/^los angeles /, 'la ');
   }
 
@@ -95,5 +98,13 @@
     return {status: found.names[winner] === name(outcomes[index], sportKey) ? 'Won' : 'Lost', score, eventId};
   }
 
-  globalThis.MoonScoreboard = Object.freeze({sports, parse, match});
+  // A suggestion only. The user confirms dates before older tickets are graded.
+  function boardDate(leg, games) {
+    if (!leg?.legacy || !Object.hasOwn(sports,leg.sportKey)) return null;
+    const pair = names => JSON.stringify(names.slice(0,2).map(s=>name(s,leg.sportKey)).sort());
+    const wanted = pair(leg.outcomes);
+    const matches = games.filter(g=>MoonTicketLegs.sportKey(g)===leg.sportKey && pair(g.outcomes)===wanted);
+    return matches.length===1 ? matches[0].start : null;
+  }
+  globalThis.MoonScoreboard = Object.freeze({sports, parse, match, boardDate});
 })();

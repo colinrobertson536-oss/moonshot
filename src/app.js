@@ -347,7 +347,8 @@ function download(data,file){
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   a.href=url;a.download=file;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
-const paper=MoonTracker.create({$,html,esc,btn,icon,metric,money,moment,sign,read:()=>records,write,notify,show,close,report});
+const paper=MoonTracker.create({$,html,esc,btn,icon,metric,money,moment,sign,read:()=>records,
+  board:()=>kind==='Live'?currentGames():[],write,notify,show,close,report});
 const tracker=paper.render;
 function history(){
   show('Backtest',`<p>Replay the top ticket on each historical slate using pregame prices and recorded winners. This uses all sports and books in the file.${settings?.sameDay?' Same day only is active.':''}</p>

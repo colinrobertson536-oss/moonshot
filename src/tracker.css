@@ -27,7 +27,7 @@
 .grade[data-grade=Open]{color:var(--ink)}
 .grade option{color:var(--ink);background:var(--panel)}
 .score-date{display:grid;gap:6px;margin:0 0 15px;color:var(--ink);line-height:1.55;font-size:13px;overflow-wrap:anywhere}
-.score-date input{width:100%}
+.score-date input{flex:1;min-width:140px}
 @media(max-width:620px){
   .score-settings,#scoreInfo{padding-inline:14px}
   .score-settings{justify-content:space-between;gap:8px}
