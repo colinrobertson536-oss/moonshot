@@ -111,9 +111,11 @@
     };
   }
 
-  function quote(events, legs, stake, books) {
+  function quote(events, legs, stake, books, { references = false } = {}) {
     validateStake(stake);
-    return price(select(events, legs), stake, bookSet(books));
+    const picks = select(events, legs), allowed = bookSet(books);
+    if (references && picks.length === 1) return single(picks[0], stake, allowed);
+    return price(picks, stake, allowed);
   }
 
   // Never infer the quality of a price from that same book alone. Check

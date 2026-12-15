@@ -1,4 +1,6 @@
-**Moonshot 1.4.1** tracks paper wins and losses automatically. Choose **Track ticket** in Builder or Optimizer. **Tracker** checks ESPN for final results when Moonshot opens and every 15 minutes for recent games while open. No additional keys or odds credits are needed. Older tickets that lack start times have a **Set dates** option when their picks can be identified.
+**Moonshot 1.5.0** adds **Free Money · Paper simulation**. Compare upcoming favorites with three or more complete price quotes. Each card shows the implied probability, estimated loss risk, full downside and possible profit. Filters include sport, date, estimated win chance and positive modeled value. A high win rate can still lose money. Choose **Track on paper** to follow a hypothetical single in Tracker.
+
+Moonshot tracks paper wins and losses automatically. Choose **Track ticket** in Builder or Optimizer. **Tracker** checks ESPN for final results when Moonshot opens and every 15 minutes for recent games while open. No additional keys or odds credits are needed. Older tickets that lack start times have a **Set dates** option when their picks can be identified.
 
 The Tracker separates each ticket’s save time from the game dates and shows pending picks alongside confirmed results. For older tickets, confirm suggested dates from your live board or choose **Today** and check each date. The tracker recognizes both common spellings of UT Martin’s team name.
 

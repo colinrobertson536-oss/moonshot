@@ -17,7 +17,9 @@ const metric=(label,value,cls='')=>`<div><small>${label}</small><b class="${cls}
 const sign=n=>n<0?'negative':n>0?'positive':'';
 const unique=data=>Array.from(new Set(data));
 const modes={payout:'Highest payout',chance:'Best chance',value:'Best value',near:'Near $15K'};
-const pages={board:['Builder','ticket'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],slip:['Slip reader','scan-line'],tracker:['Tracker','notebook-text']};
+const pages={board:['Builder','ticket'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],
+  paper:['Free Money <span class="paper-flag">Paper</span>','chart-no-axes-column-increasing'],
+  slip:['Slip reader','scan-line'],tracker:['Tracker','notebook-text']};
 const priority={basketball_ncaab:'College basketball',mma_mixed_martial_arts:'UFC / MMA',americanfootball_nfl:'NFL',americanfootball_ncaaf:'College football',basketball_wncaab:'College basketball (W)'};
 const priorityIndex=k=>Object.hasOwn(priority,k)?Object.keys(priority).indexOf(k):99;
 const favoriteKeys=['basketball_ncaab','mma_mixed_martial_arts','americanfootball_nfl','americanfootball_ncaaf'];
@@ -83,6 +85,7 @@ function nav(to){
   Object.keys(pages).forEach(id=>$(id).hidden=id!==page);
   refreshPanels();
   if(page==='tracker'){tracker();void paper.check();}
+  if(page!=='paper')paperView.pause();
   summary();window.scrollTo(0,0);
 }
 function load(data,source,alerts=[],coverage=null){
@@ -297,6 +300,7 @@ const panelOptions={
   onTrack:t=>save(t),onCopy:t=>copy(t),onRefresh:refreshBoard
 };
 function refreshPanels(){
+  if(page==='paper')paperView.render();
   if(page==='board')MoonDraft.refresh();
   if(page==='picks')MoonPicks.refresh();
   if(page==='slip')MoonSlip.mount($('slip'),{...panelOptions,stake:panelOptions.getStake()});
@@ -327,7 +331,8 @@ function write(list){
 function tracked(t){
   if(!t)return sheet(selectedTicket());
   const {stake,book,gross,probability,picks}=t;
-  return {source:sourceName(),created:new Date().toISOString(),legs:trackedLegs(t),stake,book,gross,probability,picks,status:'Open'};
+  return {source:sourceName(),created:new Date().toISOString(),legs:trackedLegs(t),stake,book,gross,probability,picks,status:'Open',
+    ...(t.paperScreen?{paperScreen:true,implied:t.implied,loss:t.loss}:{})};
 }
 function save(t){
   const sample=tracked(t);
@@ -350,6 +355,7 @@ function download(data,file){
 const paper=MoonTracker.create({$,html,esc,btn,icon,metric,money,moment,sign,read:()=>records,
   board:()=>kind==='Live'?currentGames():[],write,notify,show,close,report});
 const tracker=paper.render;
+const paperView=MoonPaperView.mount($('paper'),{...panelOptions,esc,btn,money,icon,odds,notify,report,records:()=>records});
 function history(){
   show('Backtest',`<p>Replay the top ticket on each historical slate using pregame prices and recorded winners. This uses all sports and books in the file.${settings?.sameDay?' Same day only is active.':''}</p>
   <p>${money(settings.stake)} stake · ${percent(settings.minChance)}+ estimated chance · ${settings.maxLegs===1?'Singles':settings.minLegs+'–'+settings.maxLegs+' legs'}</p>
@@ -554,6 +560,7 @@ function help(){
     <p>Break-even chance equals stake divided by gross return. Average net equals estimated chance times gross return minus stake. Neither measure predicts the outcome of a ticket.</p>
     <h3>Know the limits</h3><p>Large searches can miss qualifying tickets, including the highest-paying one. Moonshot flags approximate rankings. The probability cutoff still applies to every displayed ticket. Books may reject a combination, change odds or cap a payout. The model assumes every leg settles with no voids. There is no betting or account integration.</p>
     <h3>Track results</h3><p>Choose Track ticket to save the picks and prices on this device. The tracker checks supported ESPN scoreboards by league and date without using odds credits. Select Set dates on older tickets or use the result menu for manual corrections. Check the book for voids and official settlement.</p>
+    <h3>Free Money · Paper simulation</h3><p>This tab shows upcoming singles with at least three complete quotes and a market estimate of 75% or more. A favorite can lose the full paper stake. Implied probability is the break-even rate at the displayed price. An estimate below that rate gives a negative average net.</p>
     <p>Live odds require a key from The Odds API on the host only. Guests join with an invite code.</p>
     <h3>Hosted rooms</h3><p>Share the private MS2 invite only with your group. Anyone with it can request updates. The service encrypts the provider key, limits each room to 100 refresh credits and closes access after seven days. Save your private ADM code to revoke and delete the room earlier.</p>
     <h3>Direct rooms</h3><p>Only the host can refresh prices. Updates share all loaded events and books, regardless of filters. PeerJS connects the group over WebRTC. The signaling service and network peers may learn IP addresses. Share codes only with people you trust. Leaving ends the session on this device.</p>

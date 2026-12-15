@@ -46,6 +46,7 @@
           <select class="grade" data-grade="${esc(r.status)}" aria-label="Ticket ${i+1} result" data-result="${i}">${['Open','Won','Lost','Void'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select>
           ${btn('remove','Remove','trash-2','iconbtn',i)}</div></div>
         <p class="note">Saved ${stamp(r.created)} · ${esc(r.source)} · ${money(r.stake)} stake · <strong class="${r.status==='Won'?'positive':r.status==='Lost'?'negative':''}">${payout}</strong>${r.status==='Lost'?' · '+money(r.gross)+' if all picks had won':''}</p>
+        ${r.paperScreen?`<p class="hint">Free Money · Paper simulation · At save time, ${esc(MoonPricing.percent(r.implied))} implied · ${esc(MoonPricing.percent(r.loss))} estimated loss risk</p>`:''}
         ${!manual&&dateNeeded?'<p class="hint">This ticket was saved without start times. Confirm the dates once to check these picks.</p>':''}
         ${!manual&&r.status==='Open'&&manualNeeded?'<p class="hint">Some picks have no verified winner. Use the result menu to settle this ticket yourself.</p>':''}
         <div class="row score-controls">${manual&&covered?btn('resumeGrades','Resume auto-check','rotate-ccw','secondary',i):''}

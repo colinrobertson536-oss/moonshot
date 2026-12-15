@@ -49,6 +49,14 @@ Rooms share all loaded markets, even those outside personal filters. Screenshots
 - **Optimizer** ranks tickets by highest return at your chosen stake. Use the 1%–99% minimum estimated hit chance slider or a quick preset. It starts at 50%. Choose singles, parlays or both, then set the leg limit. You can switch to **Best chance** or **Best value** without changing eligibility. **Show more tickets** reveals additional results, up to 1,000 per ranking. Every row is a separate alternative using the full selected stake.
 - **Tracker** shows win and loss counts, net, and final scores. Choose **Track ticket** in Builder or Optimizer. Tickets stay on this device and can be exported as JSON.
 
+## Free Money · Paper simulation
+
+This tab compares hypothetical single moneyline favorites from the board already loaded on this device. It requires at least three complete quotes per game, skips started events and caps the simulated total return at $20,000. Filter by sport, local date or the next 24 hours and choose a minimum estimated win chance from 75% to 95%. Each card shows the selected price, the full stake lost on a miss, the profit if it wins and the estimated average net. A high chance of winning can still produce an average loss.
+
+**Implied** shows the break-even probability at the displayed price. The win estimate averages all complete books after removing each book’s margin. The loss estimate is its complement under the no-void assumption. The range shows differences between books. The **Positive modeled value only** filter requires positive average net and at least two other books that each put the win chance at 75% or higher and above break-even. Prices can move and books can share information.
+
+Use **Track on paper** to save one simulated pick with its original estimate and odds in Tracker. Opening this tab makes no additional odds requests. No account connection or payment is involved.
+
 ## Checking results
 
 **Auto-check results** starts on. Moonshot looks for final scores at startup and every 15 minutes while open for recently started games. It catches up after you reopen it. After the first day, checks slow to every six hours. After a week, use **Check now** for another attempt. Disable the switch to check manually. For tickets saved before 1.4, choose **Set dates** once where offered and verify each game’s Eastern date. Earlier releases saved the pick text without the game time.
