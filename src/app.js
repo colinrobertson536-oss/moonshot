@@ -30,7 +30,7 @@ try {
   const list=JSON.parse(localStorage.getItem(key));
   if(Array.isArray(list)){
     // Old versions tagged locally generated tickets with these exact sources.
-    records=list.filter(r=>!['Demo data','Room demo','Demo'].includes(r?.source));
+    records=list.filter(r=>!['Demo data','Room demo','Demo'].includes(r?.source)).map(MoonResults.prepare);
     if(records.length!==list.length)localStorage.setItem(key,JSON.stringify(records));
   }
 } catch {}
@@ -47,6 +47,7 @@ const allBooks=()=>unique(events.flatMap(e=>Object.keys(e.odds))).sort();
 const selectedTicket=()=>lines?.[mode]?.[selected];
 const sourceName=()=>hosted?'Hosted odds':received?'Room odds':kind==='Import'?'Imported odds':kind==='Live'?'Live odds':'Odds source';
 const detail=t=>t.legs.map(leg=>({e:lookup.get(leg.id),i:leg.index}));
+const trackedLegs=t=>detail(t).map(({e,i})=>MoonTicketLegs.fromEvent(e,i));
 const bookTag=name=>{
   const palette=['#91b9ff','#e6b0ff','#7de2cf','#ffca83','#eaa4bc'];
   const tone=palette[allBooks().indexOf(name)%palette.length]||palette[0];
@@ -81,7 +82,7 @@ function nav(to){
   html('nav',Object.entries(pages).map(([id,[label,symbol]])=>`<button data-action="page" data-idx="${id}" ${page===id?'aria-current="page"':''}>${icon(symbol)}${label}</button>`).join(''));
   Object.keys(pages).forEach(id=>$(id).hidden=id!==page);
   refreshPanels();
-  if(page==='tracker')tracker();
+  if(page==='tracker'){tracker();void paper.check();}
   summary();window.scrollTo(0,0);
 }
 function load(data,source,alerts=[],coverage=null){
@@ -317,7 +318,7 @@ async function refreshBoard(){
   }finally{refreshing=false;}
 }
 function sheet(t){
-  return {source:sourceName(),created:new Date().toISOString(),stake:settings.stake,book:t.book,gross:t.gross,
+  return {source:sourceName(),created:new Date().toISOString(),legs:trackedLegs(t),stake:settings.stake,book:t.book,gross:t.gross,
     probability:t.probability,status:'Open',picks:detail(t).map(({e,i})=>`${e.league} · ${e.outcomes[i]} (${e.title}) ${odds(e.odds[t.book][i])} · ${MoonPricing.side(e,i).label}`)};
 }
 function write(list){
@@ -326,12 +327,14 @@ function write(list){
 function tracked(t){
   if(!t)return sheet(selectedTicket());
   const {stake,book,gross,probability,picks}=t;
-  return {source:sourceName(),created:new Date().toISOString(),stake,book,gross,probability,picks,status:'Open'};
+  return {source:sourceName(),created:new Date().toISOString(),legs:trackedLegs(t),stake,book,gross,probability,picks,status:'Open'};
 }
 function save(t){
   const sample=tracked(t);
-  if(records.some(r=>r.status==='Open'&&r.book===sample.book&&r.stake===sample.stake&&r.gross===sample.gross&&String(r.picks)===String(sample.picks)))return notify('Already saved in Paper tracker');
+  const signature=r=>JSON.stringify(r.legs.map((l,i)=>l?.start?[l.sportKey,l.start,l.outcomes,l.index]:r.picks[i]));
+  if(records.some(r=>r.status==='Open'&&r.book===sample.book&&r.stake===sample.stake&&r.gross===sample.gross&&signature(r)===signature(sample)))return notify('Already saved in Paper tracker');
   write([sample,...records]);notify('Saved to Paper tracker');
+  void paper.check();
 }
 async function copy(t){
   const r=tracked(t);
@@ -344,15 +347,8 @@ function download(data,file){
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   a.href=url;a.download=file;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
-function tracker(){
-  const decided=records.filter(r=>['Won','Lost'].includes(r.status));
-  const total=decided.reduce((s,r)=>s+r.stake,0);
-  const net=decided.reduce((s,r)=>s+(r.status==='Won'?r.gross:0),0)-total;
-  html('tracker',`<div class="heading"><div><h1>Paper tracker</h1><p class="muted">Hypothetical tickets on this device · Update outcomes manually</p></div><div class="row">${btn('history','Backtest','flask-conical')}${records.length?btn('export','Export JSON','download'):''}</div></div>
-  <div class="stats panel">${metric('Open tickets',records.filter(r=>r.status==='Open').length)}${metric('Wins / settled',decided.filter(r=>r.status==='Won').length+' / '+decided.length)}${metric('Settled net',money(net),sign(net))}</div>`+
-  (records.length?records.map((r,i)=>`<article class="panel section"><div class="between"><h3>${esc(r.book)} · ${r.picks.length===1?'Single':r.picks.length+' legs'}</h3><div class="row"><select aria-label="Ticket ${i+1} result" data-result="${i}">${['Open','Won','Lost','Void'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select>${btn('remove','Remove','trash-2','iconbtn',i)}</div></div><p class="note">${esc(r.source)} · ${moment(r.created)} · ${money(r.stake)} stake · ${money(r.gross)} potential return</p><details><summary>View selections</summary>${r.picks.map(p=>'<p>'+esc(p)+'</p>').join('')}</details></article>`).join(''):
-  `<div class="panel empty">${icon('ticket')}<h2>No paper tickets yet</h2><p class="muted">Choose a result in the builder or optimizer and select Track ticket to save its picks and prices.</p>${btn('back','Go to optimizer','arrow-right','primary')}</div>`));
-}
+const paper=MoonTracker.create({$,html,esc,btn,icon,metric,money,moment,sign,read:()=>records,write,notify,show,close,report});
+const tracker=paper.render;
 function history(){
   show('Backtest',`<p>Replay the top ticket on each historical slate using pregame prices and recorded winners. This uses all sports and books in the file.${settings?.sameDay?' Same day only is active.':''}</p>
   <p>${money(settings.stake)} stake · ${percent(settings.minChance)}+ estimated chance · ${settings.maxLegs===1?'Singles':settings.minLegs+'–'+settings.maxLegs+' legs'}</p>
@@ -556,7 +552,8 @@ function help(){
     <h3>Read the estimates</h3><p>For each event, Moonshot converts each price to an implied probability and divides by the sum across outcomes to remove the book’s margin proportionally. It averages across available books, sometimes just one, then multiplies across legs assuming independence. Correlation, market bias and stale prices can distort these estimates.</p>
     <p>Break-even chance equals stake divided by gross return. Average net equals estimated chance times gross return minus stake. Neither measure predicts the outcome of a ticket.</p>
     <h3>Know the limits</h3><p>Large searches can miss qualifying tickets, including the highest-paying one. Moonshot flags approximate rankings. The probability cutoff still applies to every displayed ticket. Books may reject a combination, change odds or cap a payout. The model assumes every leg settles with no voids. There is no betting or account integration.</p>
-    <p>Paper tickets stay on this device. Live data requires a key from The Odds API on the host only. Guests join with an invite code.</p>
+    <h3>Track results</h3><p>Choose Track ticket to save the picks and prices on this device. The tracker checks supported ESPN scoreboards by league and date without using odds credits. Select Set dates on older tickets or use the result menu for manual corrections. Check the book for voids and official settlement.</p>
+    <p>Live odds require a key from The Odds API on the host only. Guests join with an invite code.</p>
     <h3>Hosted rooms</h3><p>Share the private MS2 invite only with your group. Anyone with it can request updates. The service encrypts the provider key, limits each room to 100 refresh credits and closes access after seven days. Save your private ADM code to revoke and delete the room earlier.</p>
     <h3>Direct rooms</h3><p>Only the host can refresh prices. Updates share all loaded events and books, regardless of filters. PeerJS connects the group over WebRTC. The signaling service and network peers may learn IP addresses. Share codes only with people you trust. Leaving ends the session on this device.</p>
     <details><summary>Open source notices</summary>${$('licenses').innerHTML}</details>`);
@@ -792,6 +789,7 @@ const actions={
   leave(){close();rooms.end();},
   dismissRoom(){roomMessage='';roomStatus();},
   refreshRoom:()=>refreshRoom(false),
+  ...paper.actions,
   page:nav,filters,apply,help,close,data,copy:()=>copy(),save:()=>save(),history,
   editTicket(){openDraft(selectedTicket().legs,settings.stake);},
   cardLeagues(){
@@ -845,9 +843,7 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('change',async ({target:el})=>{
   try {
     if(el.id==='auto')toggleAuto();
-    if('result' in el.dataset){
-      write(records.map((r,i)=>i===Number(el.dataset.result)?{...r,status:el.value}:r));tracker();
-    }
+    if(el.closest('#tracker'))paper.change(el);
     if(el.name==='league'||el.id==='region'||el.id==='autoLoad')changePreferences(el);
     if(el.id==='rememberKey')await rememberChanged(el);
     if(el.id==='objective'){replayNumber++;$('replay').textContent='';}
@@ -894,6 +890,7 @@ const mix=MoonMix.mount($('mix'),choice=>{
 MoonDraft.mount($('board'),panelOptions);
 MoonPicks.mount($('picks'),panelOptions);
 load([],'None');
+paper.start();
 if(window.moonKey){
   mayAutoLoad=true;
   window.moonKey.load().then(key=>{

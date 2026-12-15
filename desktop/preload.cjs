@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('moonFetch', (url, options) =>
   ipcRenderer.invoke('odds:get', url, options?.headers?.['x-api-key']));
+contextBridge.exposeInMainWorld('moonScores', (sportKey, date) =>
+  ipcRenderer.invoke('scores:get', sportKey, date));
 contextBridge.exposeInMainWorld('moonRoom', payload =>
   ipcRenderer.invoke('room:request', payload));
 

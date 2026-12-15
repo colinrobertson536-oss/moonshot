@@ -2,6 +2,18 @@
 
 // Never pass arbitrary renderer URLs, request options or headers to the network.
 const BASE = 'https://api.the-odds-api.com/v4/sports/';
+const SCORE_BASE = 'https://site.api.espn.com/apis/site/v2/sports/';
+const SCORE_ROUTES = {
+  basketball_ncaab: ['basketball/mens-college-basketball', '50'],
+  basketball_wncaab: ['basketball/womens-college-basketball', '50'],
+  americanfootball_ncaaf: ['football/college-football', '80'],
+  americanfootball_nfl: ['football/nfl'],
+  mma_mixed_martial_arts: ['mma/ufc'],
+  basketball_nba: ['basketball/nba'],
+  basketball_wnba: ['basketball/wnba'],
+  icehockey_nhl: ['hockey/nhl'],
+  baseball_mlb: ['baseball/mlb']
+};
 const ROOM = 'https://moonshot-rooms-536.elephantfoot123.chatgpt.site/room';
 const MAX_RESPONSE = 12 * 1024 * 1024;
 const MAX_ROOM_RESPONSE = 5 * 1024 * 1024;
@@ -62,6 +74,38 @@ async function request(url, key, send = fetch) {
   }
 }
 
+// Only the public league and calendar day leave this device for score checks.
+function scoreEndpoint(sportKey, date) {
+  if (typeof sportKey !== 'string' || !Object.hasOwn(SCORE_ROUTES, sportKey) ||
+      typeof date !== 'string' || !/^[1-9]\d{7}$/.test(date)) return null;
+  const iso = date.slice(0, 4) + '-' + date.slice(4, 6) + '-' + date.slice(6);
+  const day = new Date(iso);
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== iso) return null;
+  const [path, group] = SCORE_ROUTES[sportKey];
+  return SCORE_BASE + path + '/scoreboard?dates=' + date +
+    (group ? '&groups=' + group : '') + '&limit=500';
+}
+
+async function scoreRequest(sportKey, date, send = fetch) {
+  const target = scoreEndpoint(sportKey, date);
+  if (!target) throw new Error('Invalid score request.');
+  try {
+    const response = await send(target, {
+      method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error',
+      referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(18000)
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error();
+    }
+    const result = await readJson(response, MAX_RESPONSE);
+    if (!Array.isArray(result?.events)) throw new Error();
+    return result;
+  } catch {
+    throw new Error('Could not retrieve scores.');
+  }
+}
+
 function roomBody(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
   const hasOnly = keys => Object.keys(payload).length === keys.length &&
@@ -106,4 +150,4 @@ async function roomRequest(payload, send = fetch) {
   }
 }
 
-module.exports = { endpoint, request, roomRequest };
+module.exports = { endpoint, request, scoreRequest, roomRequest };

@@ -1,0 +1,42 @@
+#tracker .score-summary{margin-top:0}
+#tracker .score-summary .stats{padding-block:20px}
+#tracker .score-summary .stats b{font-size:clamp(17px,2vw,24px)}
+#tracker .score-summary .stats>div{min-width:0}
+.score-settings,.score-ticket>div:first-child,.score-leg{display:flex;align-items:center;gap:12px}
+.score-settings{border-top:1px solid var(--line);flex-wrap:wrap;padding:14px 22px 0}
+.score-settings label{font-weight:620;font-size:13px}
+#scoreStatus{margin-right:auto}
+#scoreInfo{margin:0;padding:12px 22px 16px}
+#tracker #scoreInfo summary{font-size:12px;font-weight:500;color:var(--dim)}
+#scoreInfo p{max-width:88ch;margin:8px 0 0}
+.score-ticket .note{margin:5px 0 0}
+.score-ticket details{margin:12px 0 0}
+.score-ticket summary{width:fit-content}
+.score-ticket .row,.score-ticket .between{flex-wrap:wrap}
+.score-ticket .iconbtn,.score-settings button,.score-controls button{font-size:12px;padding:8px 10px}
+.score-controls:not(:empty){margin-top:10px}
+.score-leg{padding:12px 0;border-top:1px solid var(--line);justify-content:space-between;font-size:13px;color:var(--ink)}
+.score-leg:first-of-type{margin-top:12px}
+.score-leg:last-child{padding-bottom:0}
+.score-leg div{min-width:0}
+.score-leg small{display:block;margin-top:3px}
+.grade{font-size:12px;font-weight:640;flex:none;padding:6px 10px;border-radius:8px;color:var(--dim);background:#22252b}
+.grade:is([data-grade=Won]){background:#21352f;color:var(--mint)}
+.grade:is([data-grade=Lost]){background:#372426;color:var(--warn)}
+.grade:is([data-grade=Review],[data-grade=Retry],[data-grade="Set date"]){color:#f5ce8c;background:#362e22}
+.grade[data-grade=Open]{color:var(--ink)}
+.grade option{color:var(--ink);background:var(--panel)}
+.score-date{display:grid;gap:6px;margin:0 0 15px;color:var(--ink);line-height:1.55;font-size:13px;overflow-wrap:anywhere}
+.score-date input{width:100%}
+@media(max-width:620px){
+  .score-settings,#scoreInfo{padding-inline:14px}
+  .score-settings{justify-content:space-between;gap:8px}
+  #scoreStatus{order:3;width:100%;font-size:12px}
+  #tracker .score-ticket>.between>.row{gap:6px}
+  #tracker .score-ticket>.between>.row small{font-size:11px}
+  #tracker .score-ticket .iconbtn{padding-inline:4px}
+  #tracker .score-summary .stats{padding:14px;grid-template-columns:.85fr .95fr 1.2fr;gap:6px}
+  #tracker .score-summary .stats b{font-size:15px}
+  .score-leg{align-items:flex-start;gap:6px}
+  .grade{padding:5px 7px}
+}

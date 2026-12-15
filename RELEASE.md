@@ -1,4 +1,10 @@
-**Moonshot 1.3.4** adds **Same day only** in Optimizer and Builder. Every leg must start on the same local calendar date. Compare different dates in one search or choose **Today · local time** for the rest of today. The first pick in a manual ticket sets the date.
+**Moonshot 1.4.0** tracks paper wins and losses automatically. Choose **Track ticket** in Builder or Optimizer. **Tracker** checks ESPN for final results when Moonshot opens and every 15 minutes for recent games while open. No additional keys or odds credits are needed. Older tickets that lack start times have a **Set dates** option when their picks can be identified.
+
+See each pick’s result in **View selections**. A verified loss settles a parlay immediately. Every pick has to win for a winning ticket. Manual changes stay in place until **Resume auto-check**. Use the ticket menu for ties, voids, unsupported games or corrections.
+
+Score checks cover NFL, college football, men’s and women’s college basketball, UFC, NBA, WNBA, NHL and MLB where a final can be matched. Only the league and date are requested. Use a desktop download if the standalone HTML cannot access the score feed.
+
+**Same day only** in Optimizer and Builder keeps every leg on the same local calendar date. Compare different dates in one search or choose **Today · local time** for the rest of today. The first pick in a manual ticket sets the date.
 
 All 13 announced [UFC Dallas fights](https://www.ufc.com/event/ufc-fight-night-january-16-2027) appear in **Builder → UFC / MMA**, including fights without prices. Use **View UFC Dallas** from the optimizer or search the board by fighter. The card shows the number of eligible fights and marks missing or filtered lines. Only priced matchups can go on tickets.
 

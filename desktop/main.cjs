@@ -2,7 +2,7 @@
 const { app, BrowserWindow, Menu, ipcMain, session, safeStorage } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { request, roomRequest } = require('./odds-bridge.cjs');
+const { request, roomRequest, scoreRequest } = require('./odds-bridge.cjs');
 const { providerKeyStore, registerProviderKey } = require('./provider-key.cjs');
 
 const file = path.resolve(__dirname, '..', 'dist', 'Moonshot.html');
@@ -40,7 +40,7 @@ function openWindow() {
       for (let n = 0; n < 120; n++) {
         const ready = await main.webContents.executeJavaScript(
           "typeof window.moonFetch === 'function' && typeof window.require === 'undefined' && " +
-          "typeof window.moonRoom === 'function' && " +
+          "typeof window.moonRoom === 'function' && typeof window.moonScores === 'function' && " +
           "['load','save','clear'].every(op => typeof window.moonKey?.[op] === 'function') && " +
           "typeof window.Peer === 'function' && typeof window.MoonRooms.create === 'function' && " +
           "typeof window.RoomCodec.derive === 'function' && Boolean(document.getElementById('room')) && " +
@@ -86,6 +86,10 @@ app.whenReady().then(() => {
   ipcMain.handle('odds:get', (event, url, key) => {
     allowLocalApp(event);
     return request(url, key);
+  });
+  ipcMain.handle('scores:get', (event, sportKey, date) => {
+    allowLocalApp(event);
+    return scoreRequest(sportKey, date);
   });
   ipcMain.handle('room:request', (event, payload) => {
     allowLocalApp(event);

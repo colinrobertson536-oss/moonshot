@@ -132,7 +132,7 @@
       if (entry) entry.state = 'priced';
       ids.add(id);
       events.push({
-        id, sport: label(sportKey), league: clean(row.sport_title) || sportKey.replaceAll('_', ' '),
+        id, sportKey, sport: label(sportKey), league: clean(row.sport_title) || sportKey.replaceAll('_', ' '),
         title: home + ' vs ' + away, start: new Date(start).toISOString(), outcomes, odds
       });
     }

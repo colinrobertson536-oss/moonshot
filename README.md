@@ -19,7 +19,7 @@ On Windows or Mac, open **Odds source**, enter your key, leave **Remember key se
 
 League and region changes are saved as you make them. **Select favorites** selects college basketball, UFC / MMA, NFL and college football. On each launch, **Load fresh odds when Moonshot opens** checks the provider's active leagues and requests current pregame prices once for each active selection. Inactive leagues stay saved. The four favorites use up to four credits per launch with United States selected. Additional US books can double this. Switch off automatic loading in **Odds source** for manual requests.
 
-Without a saved key or any selected leagues, startup makes no requests. If loading fails, the app keeps your choices and offers **Try again**. Stopping a load cancels queued requests. Requests already sent may still use credits. Only league IDs, region and the startup switch go into local preferences. Live prices and room invites are never restored from these settings. The standalone HTML remembers league choices where browser storage is available and requires a key each session.
+Without a saved key or any selected leagues, startup makes no odds requests. If loading fails, the app keeps your choices and offers **Try again**. Stopping a load cancels queued requests. Requests already sent may still use credits. Only league IDs, region and the startup switch go into local odds preferences. Live prices and room invites are never restored from these settings. The standalone HTML remembers league choices where browser storage is available and requires a key each session.
 
 ## Invite your group
 
@@ -47,7 +47,15 @@ Rooms share all loaded markets, even those outside personal filters. Screenshots
 - **Picks & hedges** compares a nightly single, a 75%+ screen and an illustrative 9–11× gross return over the next 24 hours. The 75% screen requires positive modeled value and support at the same price from at least two other books. No result is normal. The 10× search considers up to ten games per book and two to four legs. It can show negative expected value. A 10× gross payout breaks even at 10% before other costs.
 - **Two-bet calculator** shows net outcomes after both stakes. If a $30 ticket loses, a second $30 bet needs +100 or better to cover it when it wins. An unrelated second bet can also lose, for a $60 total loss. An opposite pick on one parlay leg only covers failure of that leg.
 - **Optimizer** ranks tickets by highest return at your chosen stake. Use the 1%–99% minimum estimated hit chance slider or a quick preset. It starts at 50%. Choose singles, parlays or both, then set the leg limit. You can switch to **Best chance** or **Best value** without changing eligibility. **Show more tickets** reveals additional results, up to 1,000 per ranking. Every row is a separate alternative using the full selected stake.
-- **Tracker** saves paper tickets, manually recorded outcomes and local JSON exports. Open and void tickets do not count toward settled net. Saved records do not sync across devices.
+- **Tracker** shows win and loss counts, net, and final scores. Choose **Track ticket** in Builder or Optimizer. Tickets stay on this device and can be exported as JSON.
+
+## Checking results
+
+**Auto-check results** starts on. Moonshot looks for final scores at startup and every 15 minutes while open for recently started games. It catches up after you reopen it. After the first day, checks slow to every six hours. After a week, use **Check now** for another attempt. Disable the switch to check manually. For tickets saved before 1.4, choose **Set dates** once where offered and verify each game’s Eastern date. Earlier releases saved the pick text without the game time.
+
+The app requests [ESPN scoreboards](https://www.espn.com/) by league and day. Picks, stakes and odds credentials stay on your device during checks. No odds credits are used, including for room guests. Covered competitions are NFL, college football, men’s and women’s college basketball, UFC, NBA, WNBA, NHL and MLB. Coverage depends on the feed. The standalone HTML may be blocked from fetching scores by the browser or provider. Use the Windows or Mac download if that happens.
+
+A loss on one verified leg settles the ticket as lost. Every leg needs a verified win for the ticket to win. The tracker checks the league, both names, timing and final winner. It leaves unresolved picks for review when matches are ambiguous, tied, unsupported or missing. Use **View selections** to check individual results, and the ticket menu to correct results or mark a void. Manual changes stay in place until **Resume auto-check**. Settled net adds gross returns from wins and subtracts stakes on wins and losses. Open and void tickets are excluded. These are paper results and can differ from sportsbook rules, including voided legs, postponed games and later corrections.
 
 ### See the upcoming UFC card
 
