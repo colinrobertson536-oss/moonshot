@@ -37,14 +37,7 @@
 .tn-parlay button{justify-self:start;padding:7px 12px;font-size:12px}
 .tn-fine{font-size:12px;color:var(--dim);line-height:1.5}
 .tn-empty{padding:32px;display:grid;gap:12px;justify-items:start}
-/* One "More" entry holds every other screen. */
-#nav .more{position:relative;display:flex;align-self:stretch}
-#nav .more-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:20;display:grid;min-width:220px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--over);box-shadow:0 12px 30px #0009}
-#nav .more-menu button{justify-content:flex-start;border-radius:8px;padding:10px 12px;color:var(--ink)}
-#nav .more-menu button[aria-current]{color:var(--acid)}
-#nav .more-menu button[aria-current]:after{display:none}
 @media(max-width:900px){.tn-grid{grid-template-columns:1fr}.tn-aside{position:static}}
-@media(max-width:620px){.tn-pick{grid-template-columns:1fr}.tn-rank{display:none}.tn-side{justify-items:start;text-align:left;grid-template-columns:1fr 1fr}#nav .more-menu{left:auto;right:0}}
 /* 10x–50x tickets */
 .tn-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .tn-chips button{font-size:12px;background:var(--panel);border-color:var(--line);padding:8px 13px;color:var(--dim);border-radius:20px}
@@ -66,3 +59,5 @@
 .tn-foot .tn-why{margin:0}
 .tn-foot button{padding:7px 12px;font-size:12px;flex:none}
 @media(max-width:620px){.tn-thead{grid-template-columns:1fr 1fr}.tn-conf{text-align:left}.tn-legodds{float:none;display:block}}
+.tn-chips .tn-value{margin-left:auto}
+.tn-chips .tn-value[aria-pressed=true]{color:#13190b;background:var(--acid);border-color:var(--acid)}

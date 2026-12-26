@@ -19,7 +19,7 @@ const unique=data=>Array.from(new Set(data));
 const modes={payout:'Highest payout',chance:'Best chance',value:'Best value',near:'Near $15K'};
 const pages={tonight:['Tonight','trophy'],board:['Builder','ticket'],weekend:['Weekend','orbit'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],
   paper:['Free Money <span class="paper-flag">Paper</span>','chart-no-axes-column-increasing'],
-  slip:['Slip reader','scan-line'],strategies:['Strategies','chart-no-axes-column-increasing'],tracker:['Tracker','notebook-text']};
+  slip:['Slip reader','scan-line'],strategies:['Strategies','chart-no-axes-column-increasing'],tracker:['Results','notebook-text']};
 const priority={basketball_ncaab:'College basketball',mma_mixed_martial_arts:'UFC / MMA',americanfootball_nfl:'NFL',americanfootball_ncaaf:'College football',basketball_wncaab:'College basketball (W)'};
 const priorityIndex=k=>Object.hasOwn(priority,k)?Object.keys(priority).indexOf(k):99;
 const favoriteKeys=['basketball_ncaab','mma_mixed_martial_arts','americanfootball_nfl','americanfootball_ncaaf'];
@@ -86,10 +86,10 @@ function summary(){
 }
 function nav(to){
   page=to;
-  // Tonight is the whole app for most nights. Every other screen sits in one menu.
+  // Two tabs: tonight's tickets and the results of what you tracked. The other
+  // screens stay in the build and still open from links, hashes and launch flags.
   const entry=([id,[label,symbol]])=>`<button data-action="page" data-idx="${id}" ${page===id?'aria-current="page"':''}>${icon(symbol)}${label}</button>`;
-  const others=Object.entries(pages).filter(([id])=>id!=='tonight');
-  html('nav',entry(['tonight',pages.tonight])+`<div class="more"><button type="button" data-action="moreMenu" aria-haspopup="true" aria-expanded="false" ${page!=='tonight'?'aria-current="page"':''}>${icon('ellipsis')}${page==='tonight'?'More':pages[page][0]}${icon('chevron-down')}</button><div class="more-menu" role="menu" hidden>${others.map(entry).join('')}</div></div>`);
+  html('nav',['tonight','tracker'].map(id=>entry([id,pages[id]])).join(''));
   Object.keys(pages).forEach(id=>$(id).hidden=id!==page);
   refreshPanels();
   if(page==='tracker'){tracker();void paper.check();}
@@ -857,11 +857,7 @@ const actions={
     render();$('ranks').scrollTop=top;
   },
   back(){nav('optimizer');},
-  moreMenu(){
-    const menu=document.querySelector('#nav .more-menu'),toggle=document.querySelector('[data-action=moreMenu]');
-    menu.hidden=!menu.hidden;toggle.setAttribute('aria-expanded',String(!menu.hidden));
-  },
-  tonightTrack:idx=>tonightView.track(idx),tonightAll:()=>tonightView.toggleAll(),tonightRange:id=>tonightView.range(id),
+  tonightTrack:idx=>tonightView.track(idx),tonightAll:()=>tonightView.toggleAll(),tonightRange:id=>tonightView.range(id),tonightValue:()=>tonightView.value(),
   mode(value){
     const rerank=value==='near'||mode==='near';
     mode=value;selected=0;visibleCount=20;
@@ -884,8 +880,6 @@ const actions={
 };
 document.addEventListener('click',async ev=>{
   const control=ev.target.closest('[data-action]');
-  const menu=document.querySelector('#nav .more-menu');
-  if(menu&&!menu.hidden&&control?.dataset.action!=='moreMenu'){menu.hidden=true;document.querySelector('[data-action=moreMenu]')?.setAttribute('aria-expanded','false');}
   if(!control)return;
   try{await actions[control.dataset.action](control.dataset.idx);}
   catch(e){report(e);}

@@ -86,3 +86,14 @@ test('the search reaches the 35-50x range when the board allows it', () => {
   assert.ok(list.some(t => t.multiple >= 35), 'no 35x+ ticket');
   assert.ok(list.some(t => t.multiple < 20));
 });
+
+test('beats the market keeps only tickets paying above the consensus chance', () => {
+  // Book C pays a little more than the others on every game.
+  const events = Array.from({length:6}, (_, i) => game('v' + i, {A:[1.45, 2.6], B:[1.46, 2.58], C:[1.6, 2.9]}, 1 + i / 4));
+  const all = MoonTonight.tickets(events, {now, stake:30});
+  const edge = MoonTonight.tickets(events, {now, stake:30, positive:true});
+  assert.ok(edge.length > 0 && edge.length <= all.length);
+  for (const t of edge) { assert.ok(t.ev > 0); assert.equal(t.book, 'C'); }
+  const fair = Array.from({length:6}, (_, i) => game('f' + i, {A:[1.45, 2.6], B:[1.45, 2.6]}, 1 + i / 4));
+  assert.deepEqual(MoonTonight.tickets(fair, {now, stake:30, positive:true}), []);
+});

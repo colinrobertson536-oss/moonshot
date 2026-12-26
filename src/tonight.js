@@ -104,7 +104,7 @@
   const MIN_X = 10, MAX_X = 50, MAX_LEGS = 6, POOL = 14;
   const buckets = {all:[MIN_X, MAX_X], low:[10, 20], mid:[20, 35], high:[35, 50]};
 
-  function tickets(events, {books = null, now = Date.now(), stake = 30, until = windowEnd(now), keep = 30} = {}) {
+  function tickets(events, {books = null, now = Date.now(), stake = 30, until = windowEnd(now), keep = 30, positive = false} = {}) {
     if (!Array.isArray(events) || !MoonStake.valid(stake)) return [];
     const allowed = books ? new Set(books) : null, seen = new Set(), games = [];
     for (const event of events) {
@@ -153,6 +153,8 @@
     const slot = m => m < 20 ? 0 : m < 35 ? 1 : 2;
     for (const r of ranked) {
       if (counts[slot(r.mult)] >= keep) continue;
+      // Beats the market: the payout is above what the consensus chance is worth.
+      if (positive && r.chance * r.mult <= 1 + 1e-9) continue;
       let t;
       try { t = MoonPricing.quote(events, r.legs, stake, [r.book]); } catch { continue; }
       if (MoonPricing.overCap(t.gross)) continue;
@@ -194,7 +196,7 @@
 
   function mount(root, api) {
     const {esc, icon, btn, money} = api;
-    let stake = 30, range = 'all', showAll = false, timer, list = [], shownList = [], cache = {};
+    let stake = 30, range = 'all', positive = false, showAll = false, timer, list = [], shownList = [], cache = {};
     const us = d => api.getDecimal() ? d.toFixed(2) : d >= 2 ? '+' + Math.round((d - 1) * 100) : '−' + Math.round(100 / (d - 1));
     const label = (e, i) => `${e.league} · ${e.outcomes[i]} (${e.title})`;
     const mult = x => (x >= 10 ? Math.round(x) : x.toFixed(1)) + 'x';
@@ -230,14 +232,14 @@
       clearTimeout(timer);
       const events = api.getEvents(), books = api.getBooks(), now = Date.now();
       // The search is the slow part. Reuse it for a minute on the same board and stake.
-      const key = books.join('|') + '#' + stake;
+      const key = books.join('|') + '#' + stake + '#' + positive;
       let scope;
       if (cache.events === events && cache.key === key && now - cache.at < 60000) ({list, scope} = cache);
       else {
         scope = 'tonight';
-        list = tickets(events, {books: books.length ? books : null, now, stake});
-        if (!list.length && events.length) {
-          list = tickets(events, {books: books.length ? books : null, now, stake, until: now + 86400000});
+        list = tickets(events, {books: books.length ? books : null, now, stake, positive});
+        if (!list.length && events.length && !positive) {
+          list = tickets(events, {books: books.length ? books : null, now, stake, positive, until: now + 86400000});
           scope = 'next24';
         }
         cache = {events, key, at:now, list, scope};
@@ -253,9 +255,9 @@
         </div>
         <div class="row"><label class="tn-stake">Stake<span class="control"><span>$</span><input id="tonightStake" type="number" min="30" max="399" step="1" value="${stake}"></span></label>
         ${events.length ? btn('refreshBoard', 'Refresh', 'rotate-ccw') : ''}</div></div>
-        ${list.length ? `<div class="tn-chips" role="group" aria-label="Payout range">${chip('all', 'All 10x–50x')}${chip('low', '10–20x')}${chip('mid', '20–35x')}${chip('high', '35–50x')}</div>
+        ${list.length || (positive && events.length) ? `<div class="tn-chips" role="group" aria-label="Payout range">${chip('all', 'All 10x–50x')}${chip('low', '10–20x')}${chip('mid', '20–35x')}${chip('high', '35–50x')}<button type="button" class="tn-value" data-action="tonightValue" aria-pressed="${positive}">Beats the market</button></div>${positive ? '<p class="tn-fine">Only tickets whose payout is higher than the books’ consensus chance says it should be. This is the only kind with an edge over time. A lone high price can be stale, so check it at the book.</p>' : ''}
         <p class="tn-honest">${icon('info')}<span>A 10x ticket needs to hit <b>1 in 10</b> to break even, a 50x ticket <b>1 in 50</b>. Most of these will lose — they're ranked by the best real chance, using sportsbook consensus with each book's cut removed. Parlay chances assume the games are unrelated.</span></p>
-        <div class="tn-list">${shownList.length ? shownList.map(card).join('') : '<p class="muted">No tickets in this range. Try another range.</p>'}
+        <div class="tn-list">${shownList.length ? shownList.map(card).join('') : (positive ? '<p class="muted">Nothing in this range beats the market right now. That is normal: books rarely misprice. Try another range or refresh later.</p>' : '<p class="muted">No tickets in this range. Try another range.</p>')}
           ${inRange.length > 6 ? `<button type="button" class="secondary tn-more" data-action="tonightAll">${showAll ? 'Show top 6' : `Show more (${Math.min(inRange.length, 30)})`}</button>` : ''}</div>
         <p class="tn-fine">Prices move. Check your book before betting. Moonshot never places bets.</p>` : empty(events.length > 0)}`;
       const starts = list.flatMap(t => t.rows.map(r => Date.parse(r.event.start))).filter(x => x > now);
@@ -284,6 +286,7 @@
 
     return {render, track,
       toggleAll() { showAll = !showAll; render(); },
+      value() { positive = !positive; showAll = false; render(); },
       range(id) { if (buckets[id]) { range = id; showAll = false; render(); } }};
   }
 
