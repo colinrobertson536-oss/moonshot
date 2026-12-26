@@ -113,6 +113,7 @@
       if(leg.legacy&&!leg.date)return ['Set date','Older ticket · Confirm the event date'];
       const time=leg.legacy?iso(leg.date)+' ET':stamp(leg.start);
       if(leg.final)return [leg.final.status,time+' · '+leg.final.score];
+      if(leg.live)return ['Live',leg.live.score+(leg.live.detail?' · '+leg.live.detail:'')+(leg.live.leading===true?' · Winning':leg.live.leading===false?' · Trailing':'')];
       if(leg.failed)return ['Retry','Scores unavailable · '+time];
       if(leg.legacy?leg.date>results.day(Date.now()):Date.parse(leg.start)>Date.now())return ['Upcoming',time];
       if(leg.checked&&(leg.legacy?leg.date<results.day(leg.checked):leg.checked-Date.parse(leg.start)>12*3600000))
@@ -126,28 +127,39 @@
         return `<div class="score-leg"><div>${esc(pick)}<small>${esc(detail)}</small></div>
           <strong class="grade" data-grade="${esc(status)}">${esc(status)}</strong></div>`;
       }).join('');
+      const legMeta=legs.map(l=>describe(l));
       const won=legs.filter(l=>l?.final?.status==='Won').length;
       const lost=legs.filter(l=>l?.final?.status==='Lost').length;
-      const review=legs.filter(l=>['Manual','Set date','Review'].includes(describe(l)[0])).length;
-      const pending=legs.length-won-lost-review;
-      const progress=[[won,'won'],[lost,'lost'],[pending,'pending'],[review,'to review']]
+      const upcoming=legMeta.filter(([st])=>st==='Upcoming').length;
+      const review=legMeta.filter(([st])=>['Manual','Set date','Review'].includes(st)).length;
+      const pending=legs.length-won-lost-upcoming-review;
+      const progress=[[won,'won'],[lost,'lost'],[pending,'live/pending'],[upcoming,'upcoming'],[review,'to review']]
         .filter(([n])=>n>0).map(([n,name])=>' · '+n+' '+name).join('');
       const dateNeeded=needsDate(r),covered=legs.some(results.supported);
-      const manualNeeded=legs.some(l=>!results.supported(l)||describe(l)[0]==='Review');
-      const state=manual?'Manual result':r.auto?(r.status==='Won'?'Would have won':'Would have lost'):dateNeeded?'Game date needed':manualNeeded?'Review picks':enabled?'Awaiting finals':'Auto-check off';
+      const manualNeeded=legs.some((l,j)=>!results.supported(l)||legMeta[j]?.[0]==='Review');
+      const nextStartMs=legs.reduce((min,l)=>{
+        if(!l||l.final)return min;
+        const ms=l.legacy?(l.date?Date.parse(iso(l.date)+'T17:00:00Z'):NaN):Date.parse(l.start);
+        return Number.isFinite(ms)&&(min===null||ms<min)?ms:min;
+      },null);
+      const nextDateShort=nextStartMs!==null?new Date(nextStartMs).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}):'';
+      const liveNow=legMeta.some(([st])=>st==='Live');
+      const allUpcoming=r.status==='Open'&&upcoming>0&&pending===0&&won===0&&lost===0&&review===0;
+      const state=manual?'Manual result':r.auto?(r.status==='Won'?'Would have won':'Would have lost'):dateNeeded?'Game date needed':manualNeeded?'Review picks':allUpcoming?(nextDateShort?'Upcoming · '+nextDateShort:'Upcoming'):enabled?'Awaiting finals':'Auto-check off';
       const payout=r.status==='Won'?money(r.gross-r.stake)+' net':r.status==='Lost'?money(-r.stake)+' net':
         r.status==='Void'?'Stake returned':money(r.gross)+' potential return';
       return `<article class="panel section score-ticket">
         <div class="between"><h3>${esc(r.book)} · ${r.picks.length===1?'Single':r.picks.length+' legs'}</h3>
           <div class="row"><small>${state}</small>
-          <select class="grade" data-grade="${esc(r.status)}" aria-label="Ticket ${i+1} result" data-result="${i}">${['Open','Won','Lost','Void'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select>
+          <strong class="grade" data-grade="${esc(liveNow&&r.status==='Open'?'Live':r.status)}">${esc(liveNow&&r.status==='Open'?'Live':r.status==='Open'?'Pending':r.status)}</strong>
           ${btn('remove','Remove','trash-2','iconbtn',i)}</div></div>
         <p class="note">Saved ${stamp(r.created)} · ${esc(r.source)} · ${money(r.stake)} stake · <strong class="${r.status==='Won'?'positive':r.status==='Lost'?'negative':''}">${payout}</strong>${r.status==='Lost'?' · '+money(r.gross)+' if all picks had won':''}</p>
+        ${!manual&&allUpcoming&&nextDateShort?`<p class="hint">Starts ${esc(localStart(r))} · Games haven’t started yet — auto-grades once final scores post on ESPN.</p>`:''}
         <p class="hint">Group split · ${MoonStake.split(r.stake)} · Return if won · ${MoonStake.split(r.gross)}</p>
         ${r.picks.length>1&&Number.isFinite(r.probability)?`<p class="hint">${r.priceSnapshot?'Prices as of '+stamp(r.priceSnapshot)+' · ':''}${esc(MoonPricing.percent(1-r.probability))} estimated loss · Combined price assumes independent games and multiplies moneylines.</p>`:''}
         ${r.paperScreen?`<p class="hint">Free Money · Paper simulation · At save time, ${esc(MoonPricing.percent(r.implied))} implied · ${esc(MoonPricing.percent(r.loss))} estimated loss risk</p>`:''}
         ${!manual&&dateNeeded?'<p class="hint">This ticket was saved without start times. Confirm the dates once to check these picks.</p>':''}
-        ${!manual&&r.status==='Open'&&manualNeeded?'<p class="hint">Some picks have no verified winner. Use the result menu to settle this ticket yourself.</p>':''}
+        ${!manual&&r.status==='Open'&&manualNeeded?`<p class="hint">Some picks can't be graded automatically. Settle this ticket yourself: ${['Won','Lost','Void'].map(s=>btn('setResult',s,'','secondary',i+':'+s)).join(' ')}</p>`:''}
         <div class="row score-controls">${manual&&covered?btn('resumeGrades','Resume auto-check','rotate-ccw','secondary',i):''}
         ${!manual&&hasDates(r)?btn('ticketDates',dateNeeded?'Set dates':'Edit dates','','secondary',i):''}</div>
         <details data-ticket="${i}" ${open?'open':''}><summary>View selections${progress}</summary>${picks}</details>
@@ -170,9 +182,9 @@
             <button class="secondary" data-action="checkGrades" id="checkGrades" ${!canCheck?'hidden':''}>${icon('rotate-ccw')} Check now</button>
           </div>
           <details id="scoreInfo" ${expanded?'open':''}><summary>How results work</summary>
-            <p>Moonshot checks ESPN scoreboards when you open the app and every 15 minutes while it’s open. Only the league and date are requested. Checks use no odds credits. Older games are checked less often. After a week, use Check now.</p>
+            <p>Moonshot checks ESPN scoreboards when you open the app, every 2 minutes while your games are on and every 15 minutes otherwise. Only the league and date are requested. Checks use no odds credits. Older games are checked less often. After a week, use Check now.</p>
             <p>Coverage includes NFL, college football, men’s and women’s college basketball, UFC, NBA, WNBA, MLB and NHL. A verified loss settles a parlay immediately. A win requires every leg to win. Ties, unclear matches and unsupported picks need review.</p>
-            <p>Use the result menu to override a ticket. Manual results stay fixed until you resume checks. Open and void tickets are excluded from net. Sportsbook rules and official payouts can differ.</p>
+            <p>Games in progress show a live score, refreshed every 2 minutes. Tickets ESPN can't grade show Won, Lost and Void buttons. Manual results stay fixed until you resume checks. Open and void tickets are excluded from net. Sportsbook rules and official payouts can differ.</p>
           </details>
         </div>`+batchPanel(records)+
         (records.length?records.map((r,i)=>card(r,i,open.has(i))).join(''):
@@ -182,7 +194,7 @@
     function status(){
       if(!$('scoreStatus'))return;
       $('checkGrades').disabled=busy;
-      $('scoreStatus').textContent=busy?'Checking final scores…':last||(enabled?'Every 15 minutes while open · No odds credits':'Automatic checks paused');
+      $('scoreStatus').textContent=busy?'Checking final scores…':last||(enabled?'Live scores every 2 minutes during games · No odds credits':'Automatic checks paused');
     }
     async function check(force=false){
       if(!enabled&&!force)return;
@@ -320,6 +332,10 @@
         write(read().map((r,j)=>j===Number(i)?results.confirmDates(r,dates):r));
         close();render();return check(true);
       },
+      setResult(value){
+        const [i,status]=String(value).split(':');
+        write(read().map((r,j)=>j===Number(i)?results.manual(r,status):r));render();
+      },
       resumeGrades(i){
         write(read().map((r,j)=>j===Number(i)?results.resume(r):r));
         render();return check();
@@ -329,7 +345,8 @@
       $('trackerFile').addEventListener('change',selectFile);
       $('modal').addEventListener('close',()=>{if(!$('modal').open)preview=null;});
       void check();
-      setInterval(()=>void check(),15*60000);
+      // Cheap when nothing is live: only legs that are due are requested.
+      setInterval(()=>void check(),2*60000);
       window.addEventListener('online',()=>void check());
       document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check();});
     }

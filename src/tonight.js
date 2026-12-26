@@ -184,7 +184,8 @@
     why.push(dogs.length === t.rows.length ? (t.rows.length === 1 ? 'A single underdog to win outright.' : `All ${t.rows.length} legs are underdogs (${dogs.map(r => r.event.outcomes[r.index]).join(', ')}).`) : dogs.length ? `${t.rows.length - dogs.length} favorite${t.rows.length - dogs.length === 1 ? '' : 's'} plus ${dogs.length} underdog${dogs.length === 1 ? '' : 's'} (${dogs.map(r => r.event.outcomes[r.index]).join(', ')}).` :
       `All ${t.rows.length} legs are the favorite in their game.`);
     const split = t.rows.filter(r => r.high - r.low > .08);
-    why.push(split.length ? `Books disagree on ${split.map(r => r.event.outcomes[r.index]).join(', ')}.` :
+    if (t.rows.every(r => r.books === 1)) why.push(`Only ${t.book} prices are loaded, so the chance is ${t.book}'s own line with its cut removed.`);
+    else why.push(split.length ? `Books disagree on ${split.map(r => r.event.outcomes[r.index]).join(', ')}.` :
       t.rows.every(r => r.books >= 3) ? 'Books agree on every leg.' : 'Some legs are priced by only one or two books.');
     why.push(`Needs ${pct1(t.breakEven)} to break even at ${t.book}; the market gives ${pct1(t.probability)}.`);
     return why;
@@ -223,8 +224,8 @@
       return `<div class="tn-empty panel">
         <h2>${hasBoard ? 'No 10x–50x tickets on the board right now' : 'Load tonight’s odds'}</h2>
         <p class="muted">${hasBoard ? 'There are not enough upcoming games at one sportsbook to build a 10x–50x ticket. Refresh or load more leagues.' :
-          'Tickets come from live sportsbook prices. Add your odds key once, or join your group’s room.'}</p>
-        <div class="row">${btn('data', hasBoard ? 'Odds source' : 'Load odds', 'database', 'primary')}${btn('room', 'Join group room', 'radio')}</div>
+          'Free odds from ESPN cover every major league with no key and no credits. You can also use an API key or your group’s room.'}</p>
+        <div class="row">${btn('loadFree', hasBoard ? 'Refresh free odds' : 'Load free odds', 'radio', 'primary')}${btn('data', 'Odds source', 'database')}${btn('room', 'Join group room', 'orbit')}</div>
       </div>`;
     }
 
@@ -281,7 +282,7 @@
       const t = shownList[Number(idx)];
       if (!t) return render();
       if (t.rows.some(r => Date.parse(r.event.start) <= Date.now())) { render(); throw new Error('A game has started. Check the updated tickets.'); }
-      api.onTrack({...t, picks:t.rows.map(r => `${label(r.event, r.index)} ${us(r.decimal)}`)});
+      api.onTrack({...t, legs:t.rows.map(r => ({id:r.event.id, index:r.index})), picks:t.rows.map(r => `${label(r.event, r.index)} ${us(r.decimal)}`)});
     }
 
     return {render, track,

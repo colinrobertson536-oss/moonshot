@@ -68,3 +68,4 @@
 .dg-gap{flex:1}
 .dg-sport{font-size:10px;font-weight:650;text-transform:uppercase;padding:2px 6px;border-radius:10px;background:#1f2a36;color:#91b9ff;margin-left:4px}
 .dg-line{font-size:10px;font-weight:700;text-transform:uppercase;padding:2px 6px;border-radius:10px;background:var(--acid);color:#13190b}
+.dg-hint{align-self:center;margin-left:6px}

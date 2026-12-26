@@ -39,7 +39,11 @@ test('one league/day call covers multiple single and parlay tickets even after r
   assert.equal(next[0].legs[0].final.score,'Home 1 28–20 Away 1');
   assert.equal(tickets[0].legs[0].final,undefined);
   const restored=JSON.parse(JSON.stringify(next)).map(prepare);
-  assert.equal(plan(restored,now+12*60000).jobs.size,0);
+  // Game 3 is still on: its live score is stored and rechecked every 2 minutes.
+  assert.deepEqual(next[3].legs[1].live,{score:'Home 3 28–20 Away 3',detail:'',leading:true,at:now});
+  assert.equal(next[0].legs[0].live,null);
+  assert.equal(plan(restored,now+60000).jobs.size,0);
+  assert.equal(plan(restored,now+2*60000).jobs.size,1);
   const updated=await check(restored,{now:now+16*60000,request:async()=>({events:[fixture(3)]})});
   assert.equal(updated.changes.size,2);
   assert.equal(updated.changes.get(restored[3]).status,'Won');

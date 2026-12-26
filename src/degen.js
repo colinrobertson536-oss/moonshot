@@ -5,7 +5,9 @@
 ;(() => {
   'use strict';
 
-  const MAX_LEGS = 6, POOL = 12, KEEP = 40;
+  const MAX_LEGS = 6, KEEP = 40;
+  // Fewer books leave room to search more games per book in the same time.
+  const poolSize = books => books <= 2 ? 16 : 12;
   // Floors on the estimated hit chance, so "max payout" is not just six dogs.
   const floors = {50:1 / 50, 200:1 / 200, 1000:1 / 1000};
 
@@ -45,15 +47,18 @@
       .map(n => ({key:n.key, sports:[...n.sports].sort(), games:n.games}));
   }
 
-  function search(events, {night, books = null, stake = 30, now = Date.now(), floor = 1 / 200, sort = 'payout'} = {}) {
+  function search(events, {night, books = null, stake = 30, now = Date.now(), floor = 1 / 200, sort = 'payout', sports = null} = {}) {
     if (!Array.isArray(events) || !MoonStake.valid(stake) || !night) return [];
     const [from, until] = nightRange(night);
     const allowed = books ? new Set(books) : null, seen = new Set(), games = [];
+    const picked = Array.isArray(sports) && sports.length ? new Set(sports) : null;
+    if (picked && picked.size < 2) return [];
     for (const event of events) {
       const start = Date.parse(event?.start);
       if (!usable(event) || !(start > now) || start < from || start >= until || seen.has(event.id)) continue;
       const sides = event.outcomes.map((_, i) => MoonPricing.side(event, i));
       if (sides.some(s => s.probability == null)) continue;
+      if (picked && !picked.has(sportOf(event))) continue;
       seen.add(event.id);
       games.push({event, sides, sport:sportOf(event)});
     }
@@ -71,7 +76,9 @@
       }
     };
     const capMult = 20000 / stake;
-    for (const book of new Set(games.flatMap(g => Object.keys(g.event.odds)))) {
+    const bookList = new Set(games.flatMap(g => Object.keys(g.event.odds)));
+    const POOL = poolSize([...bookList].filter(b => !allowed || allowed.has(b)).length);
+    for (const book of bookList) {
       if (allowed && !allowed.has(book)) continue;
       const priced = games.filter(g => {
         const p = g.event.odds[book];
@@ -147,7 +154,7 @@
 
   function mount(root, api) {
     const {esc, icon, btn, money} = api;
-    let night = '', book = '', floor = '200', sort = 'payout', stake = 30, list = [], shown = [], cache = {};
+    let night = '', book = '', sportsOff = new Set(), floor = '200', sort = 'payout', stake = 30, list = [], shown = [], cache = {};
     const us = d => api.getDecimal() ? d.toFixed(2) : d >= 2 ? '+' + Math.round((d - 1) * 100) : '−' + Math.round(100 / (d - 1));
     const mult = x => count(Math.round(x)) + 'x';
 
@@ -166,7 +173,7 @@
           <span class="tn-legodds">${us(r.decimal)} <small>${pct(r.probability)}</small></span></li>`).join('')}</ol>
         <div class="between tn-foot"><ul class="tn-why">
           <li>Needs ${pct(t.breakEven)} to break even; the market gives ${pct(t.probability)} · average net <b class="${t.ev < 0 ? 'negative' : 'positive'}">${t.ev < 0 ? '−' : '+'}${money(Math.abs(t.ev))}</b>.</li>
-          <li>${t.standouts.length ? `${esc(t.book)} pays more than every other book on ${t.standouts.map(r => esc(r.event.outcomes[r.index])).join(', ')}.` : `No leg is priced better here than at the other books.`}</li>
+          <li>${t.standouts.length ? `${esc(t.book)} pays more than every other book on ${t.standouts.map(r => esc(r.event.outcomes[r.index])).join(', ')}.` : t.rows.every(r => r.bestOther == null) ? `Only ${esc(t.book)} prices are loaded, so the chance is ${esc(t.book)}'s own line with its cut removed. Add an API key in Odds source to compare books.` : `No leg is priced better here than at the other books.`}</li>
         </ul>${btn('degenTrack', 'Track', 'bookmark', 'secondary', String(i))}</div>
       </article>`;
     }
@@ -176,10 +183,12 @@
       const now = Date.now(), list_ = nights(events, now);
       if (!list_.some(n => n.key === night)) night = list_[0]?.key || '';
       if (book && !allBooks.includes(book)) book = '';
-      const key = [night, book, floor, sort, stake].join('#');
+      const nightInfo = list_.find(n => n.key === night);
+      const sportsOn = nightInfo ? nightInfo.sports.filter(x => !sportsOff.has(x)) : [];
+      const key = [night, book, floor, sort, stake, sportsOn.join(',')].join('#');
       if (cache.events === events && cache.key === key && now - cache.at < 60000) list = cache.list;
       else {
-        list = search(events, {night, books:book ? [book] : (api.getBooks().length ? api.getBooks() : null), stake, now, floor:floors[floor], sort});
+        list = search(events, {night, books:book ? [book] : (api.getBooks().length ? api.getBooks() : null), stake, now, floor:floors[floor], sort, sports:sportsOn});
         cache = {events, key, at:now, list};
       }
       list = list.filter(t => t.rows.every(r => Date.parse(r.event.start) > now));
@@ -192,17 +201,18 @@
         </div>
         <div class="row"><label class="tn-stake">Stake<span class="control"><span>$</span><input id="degenStake" type="number" min="30" max="1000" step="1" value="${stake}"></span></label>
         ${events.length ? btn('refreshBoard', 'Refresh', 'rotate-ccw') : ''}</div></div>
-        ${!events.length ? `<div class="tn-empty panel"><h2>Load odds first</h2><p class="muted">Max payout uses the live board. Add your odds key once, or join your group's room.</p>
-          <div class="row">${btn('data', 'Load odds', 'database', 'primary')}${btn('room', 'Join group room', 'radio')}</div></div>` :
-        !list_.length ? `<div class="tn-empty panel"><h2>No night with two sports on the board</h2><p class="muted">Load more leagues in Odds source, for example college basketball with NFL or UFC.</p>${btn('data', 'Odds source', 'database', 'primary')}</div>` :
+        ${!events.length ? `<div class="tn-empty panel"><h2>Load odds first</h2><p class="muted">Free odds from ESPN cover every major league with no key and no credits.</p>
+          <div class="row">${btn('loadFree', 'Load free odds', 'radio', 'primary')}${btn('data', 'Odds source', 'database')}${btn('room', 'Join group room', 'orbit')}</div></div>` :
+        !list_.length ? `<div class="tn-empty panel"><h2>No night with two sports on the board</h2><p class="muted">Refresh free odds, or load more leagues in Odds source.</p><div class="row">${btn('loadFree', 'Refresh free odds', 'radio', 'primary')}${btn('data', 'Odds source', 'database')}</div></div>` :
         `<div class="dg-filters">
           <div class="tn-chips" role="group" aria-label="Night">${list_.map(n => chip('degenNight', n.key, `${label(n)} <small>${esc(n.sports.length + ' sports · ' + n.games + ' games')}</small>`, n.key === night)).join('')}</div>
+          <div class="tn-chips" role="group" aria-label="Sports to combine">${nightInfo.sports.map(x => chip('degenSport', x, esc(x), !sportsOff.has(x))).join('')}<small class="dg-hint">${sportsOn.length < 2 ? 'Pick at least two sports' : sportsOn.length === nightInfo.sports.length ? 'All ' + sportsOn.length + ' sports' : sportsOn.join(' + ')}</small></div>
           <div class="tn-chips" role="group" aria-label="Book">${chip('degenBook', '', 'Any book', !book)}${allBooks.map(b => chip('degenBook', b, esc(b), b === book)).join('')}</div>
           <div class="tn-chips" role="group" aria-label="Lowest hit chance">${Object.keys(floors).map(f => chip('degenFloor', f, 'Up to 1 in ' + count(+f), f === floor)).join('')}
             <span class="dg-gap"></span>${chip('degenSort', 'payout', 'Biggest payout', sort === 'payout')}${chip('degenSort', 'value', 'Best value', sort === 'value')}</div>
         </div>
         <p class="tn-honest">${icon('info')}<span>These are the biggest payouts the books will give you for this night, capped at $20,000. A 1 in 1,000 ticket loses 999 times out of 1,000. <b>Best line</b> marks a leg where this book pays more than every other book. That is the real "insane line" to look for.</span></p>
-        <div class="tn-list">${shown.length ? shown.map(card).join('') : '<p class="muted">No two-sport ticket fits this night, book and chance floor. Try a looser floor or another book.</p>'}</div>
+        <div class="tn-list">${shown.length ? shown.map(card).join('') : (sportsOn.length < 2 ? '<p class="muted">Pick at least two sports to combine.</p>' : '<p class="muted">No ticket fits this night, these sports, this book and this chance floor. Try a looser floor or another book.</p>')}</div>
         <p class="tn-fine">Chances multiply the legs as if the games are unrelated. Lines move, so check the book before betting. Moonshot never places bets.</p>`}`;
     }
 
@@ -222,13 +232,14 @@
       const t = shown[Number(idx)];
       if (!t) return render();
       if (t.rows.some(r => Date.parse(r.event.start) <= Date.now())) { render(); throw new Error('A game has started. Check the updated tickets.'); }
-      api.onTrack({...t, picks:t.rows.map(r => `${r.event.league} · ${r.event.outcomes[r.index]} (${r.event.title}) ${us(r.decimal)}`)});
+      api.onTrack({...t, legs:t.rows.map(r => ({id:r.event.id, index:r.index})), picks:t.rows.map(r => `${r.event.league} · ${r.event.outcomes[r.index]} (${r.event.title}) ${us(r.decimal)}`)});
     }
 
     return {render, track,
       night(k) { night = k; render(); },
       book(b) { book = b || ''; render(); },
       floor(f) { if (floors[f]) { floor = f; render(); } },
+      sport(x) { if (sportsOff.has(x)) sportsOff.delete(x); else sportsOff.add(x); render(); },
       sort(s) { if (s === 'payout' || s === 'value') { sort = s; render(); } }};
   }
 

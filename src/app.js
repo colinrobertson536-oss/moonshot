@@ -33,8 +33,8 @@ try {
   const list=JSON.parse(savedText);
   if(Array.isArray(list)){
     // Old versions tagged locally generated tickets with these exact sources.
-    records=list.filter(r=>!['Demo data','Room demo','Demo'].includes(r?.source)).map(MoonResults.prepare);
-    if(records.length!==list.length){
+    records=list.filter(r=>!['Demo data','Room demo','Demo'].includes(r?.source)).map(MoonResults.prepare).map(MoonTicketLegs.align);
+    if(records.length!==list.length||records.some((r,i)=>r.legs!==list[i]?.legs&&Array.isArray(list[i]?.legs))){
       const cleaned=JSON.stringify(records);
       localStorage.setItem(key,cleaned);savedText=cleaned;
     }
@@ -52,7 +52,13 @@ let searchTimer,visibleCount=20,autoTimer,autoLeft=0,refreshing=false,roomMessag
 const active=()=>slate.events;
 const allBooks=()=>unique(events.flatMap(e=>Object.keys(e.odds))).sort();
 const selectedTicket=()=>lines?.[mode]?.[selected];
-const sourceName=()=>hosted?'Hosted odds':received?'Room odds':kind==='Import'?'Imported odds':kind==='Live'?'Live odds':'Odds source';
+const sourceName=()=>hosted?'Hosted odds':received?'Room odds':kind==='Import'?'Imported odds':kind==='Live'?(free?'Free odds · ESPN':'Live odds'):'Odds source';
+// Free odds come from ESPN's public scoreboards: no key and no credits. It is
+// the default source; a saved key is only used when this is switched off.
+const sourceKey='moonshot.source';
+let free=false,freeNext=false,freeTimer;
+const freeDefault=()=>{try{return localStorage.getItem(sourceKey)!=='key';}catch{return true;}};
+const setFreeDefault=on=>{try{localStorage.setItem(sourceKey,on?'free':'key');}catch{}};
 const detail=t=>t.legs.map(leg=>({e:lookup.get(leg.id),i:leg.index}));
 const trackedLegs=t=>detail(t).map(({e,i})=>MoonTicketLegs.fromEvent(e,i));
 const bookTag=name=>{
@@ -98,11 +104,12 @@ function nav(to){
 }
 function load(data,source,alerts=[],coverage=null){
   stopOpening();
+  free=freeNext;freeNext=false;
   mmaCoverage=coverage;
   events=data;kind=source;warnings=alerts;snapshotAt=Date.now();updated=moment(snapshotAt);
   lookup=new Map(events.map(e=>[e.id,e]));books=allBooks();
   MoonDraft.clear();
-  scheduleStart();close();run();nav(page==='optimizer'&&events.length?'optimizer':page==='board'?'board':'tonight');
+  scheduleStart();close();run();nav(page==='optimizer'&&events.length?'optimizer':['board','degen','tracker'].includes(page)?page:'tonight');
   if(source==='Live'){strategyMarkets.live(events,snapshotAt);daily.refresh();}
 }
 function task(payload,options,replay=false){
@@ -319,7 +326,32 @@ function refreshPanels(){
   if(page==='picks')MoonPicks.refresh();
   if(page==='slip')MoonSlip.mount($('slip'),{...panelOptions,stake:panelOptions.getStake()});
 }
+async function loadFree(quiet=false){
+  if(hosted||received||rooms.status()||roomBusy)return notify('Leave the room to use free odds.');
+  if(opening)return;
+  const controller=opening=new AbortController();
+  if(!quiet)openingMessage('Loading free odds from ESPN… no key or credits used');
+  try{
+    const result=await MoonFreeOdds.load({signal:controller.signal});
+    if(opening!==controller)return;
+    opening=null;
+    if(!result.events.length)throw new Error(result.warnings[0]||'ESPN has no upcoming lines right now.');
+    const notices=result.warnings.slice();
+    freeNext=true;
+    if(kind==='Live'&&free)sync(result.events,'Live',Date.now(),notices,true);
+    else load(result.events,'Live',notices);
+    close();
+    if(!quiet)notify(result.events.length+' games loaded free from ESPN · '+result.book+' lines');
+    clearInterval(freeTimer);
+    // Keep free lines current while the app is open. This costs nothing.
+    freeTimer=setInterval(()=>{if(free&&document.visibilityState==='visible')void loadFree(true);},10*60*1000);
+  }catch(err){
+    if(opening===controller)opening=null;
+    if(!quiet)openingMessage('Could not load free odds. '+err.message,true);
+  }
+}
 async function refreshBoard(){
+  if(free&&!hosted&&!received&&!rooms.status())return loadFree();
   if(hosted)return fetchHosted(hosted.code);
   if(roomBusy)return;
   if(rooms.status())return rooms.status().role==='host'?refreshRoom():notify('Your host controls room updates.');
@@ -479,7 +511,7 @@ async function rememberChanged(field){
 }
 function openingMessage(message,retry=false){
   $('opening').hidden=false;
-  html('opening','<span>'+icon('radio')+esc(message)+'</span>'+(retry?'<div class="inline">'+btn('loadSaved','Try again','rotate-ccw')+btn('data','Odds source')+'</div>':btn('stopOpening','Stop')));
+  html('opening','<span>'+icon('radio')+esc(message)+'</span>'+(retry?'<div class="inline">'+btn(free||freeDefault()?'loadFree':'loadSaved','Try again','rotate-ccw')+btn('data','Odds source')+'</div>':btn('stopOpening','Stop')));
 }
 async function loadSaved(){
   if(opening||!sessionKey||!prefs.leagues.length||kind!=='None'||hosted||received||roomBusy||rooms.status())return;
@@ -509,7 +541,9 @@ async function loadSaved(){
 function data(){
   if(rooms.status()||hosted)return room();
   const areas=MoonPreferences.areas;
-  show('Odds source',`<div class="stack"><div class="between wrap"><span>Have a group code?</span>${btn('room','Join room','orbit')}</div><h3>Upcoming moneylines</h3>
+  show('Odds source',`<div class="stack"><h3>Free odds</h3><div class="muted">Every major league from ESPN's public scoreboards: NFL, college football, NBA, college hoops, NHL, MLB, UFC and top soccer. No key, no credits. ESPN shows one sportsbook's line (DraftKings), so chances use that book alone.</div>
+    <div class="between wrap"><label class="check"><input id="freeDefault" type="checkbox" ${freeDefault()?'checked':''}>Load free odds when Moonshot opens</label>${btn('loadFree','Load free odds','radio','primary')}</div>
+    <hr><div class="between wrap"><span>Have a group code?</span>${btn('room','Join room','orbit')}</div><h3>More books with an API key</h3>
     <div class="muted">Use your key from <strong>the-odds-api.com</strong>. Only creating a hosted room sends your key to the room service.</div>
     <label>API key<input id="api" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
     ${window.moonKey?`<label class="check"><input id="rememberKey" type="checkbox" ${remember?'checked':''}>Remember key securely on this computer</label>
@@ -625,6 +659,7 @@ const rooms=MoonRooms.create({
 });
 function sync(next,source,when,notices,reset=false,coverage=null){
   stopOpening();
+  free=freeNext;freeNext=false;
   mmaCoverage=coverage;
   const keepAllBooks=reset||books.length===allBooks().length;
   events=next; kind=source;snapshotAt=when;updated=moment(when);warnings=notices;
@@ -858,8 +893,8 @@ const actions={
     render();$('ranks').scrollTop=top;
   },
   back(){nav('optimizer');},
-  tonightTrack:idx=>tonightView.track(idx),tonightAll:()=>tonightView.toggleAll(),tonightRange:id=>tonightView.range(id),tonightValue:()=>tonightView.value(),
-  degenTrack:idx=>degenView.track(idx),degenNight:k=>degenView.night(k),degenBook:b=>degenView.book(b),degenFloor:f=>degenView.floor(f),degenSort:s=>degenView.sort(s),
+  tonightTrack:idx=>tonightView.track(idx),tonightAll:()=>tonightView.toggleAll(),tonightRange:id=>tonightView.range(id),tonightValue:()=>tonightView.value(),loadFree:()=>loadFree(),
+  degenTrack:idx=>degenView.track(idx),degenNight:k=>degenView.night(k),degenBook:b=>degenView.book(b),degenFloor:f=>degenView.floor(f),degenSort:s=>degenView.sort(s),degenSport:x=>degenView.sport(x),
   mode(value){
     const rerank=value==='near'||mode==='near';
     mode=value;selected=0;visibleCount=20;
@@ -895,6 +930,7 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('change',async ({target:el})=>{
   try {
     if(el.id==='auto')toggleAuto();
+    if(el.id==='freeDefault'){setFreeDefault(el.checked);notify(el.checked?'Free odds will load when Moonshot opens':'Your saved key and leagues will load instead');}
     if(el.closest('#tracker'))paper.change(el);
     if(el.name==='league'||el.id==='region'||el.id==='autoLoad')changePreferences(el);
     if(el.id==='rememberKey')await rememberChanged(el);
@@ -969,6 +1005,7 @@ if(window.moonPaperBrief){
   daily.onChange(publishBrief);
   publishBrief();
 }
+if(freeDefault()&&!trackerOnly&&!strategiesOnly)void loadFree();
 paper.start();
 daily.start();
 if(window.moonArchiveComparison){
@@ -984,8 +1021,8 @@ if(window.moonKey){
     if($('api')?.value)return;
     sessionKey=key;
     if($('api')){$('api').value=key;$('rememberKey').checked=true;}
-    if(prefs.leagues.length&&prefs.autoLoad&&mayAutoLoad)return loadSaved();
-    if(!prefs.leagues.length)notify('Saved key ready. Choose leagues once in Odds source.');
+    if(prefs.leagues.length&&prefs.autoLoad&&mayAutoLoad&&!freeDefault())return loadSaved();
+    if(!prefs.leagues.length&&!freeDefault())notify('Saved key ready. Choose leagues once in Odds source.');
   }).catch(()=>notify('Could not unlock the saved key. Check secure storage.')).finally(()=>restoring=false);
 }
 })();

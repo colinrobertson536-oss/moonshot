@@ -34,7 +34,7 @@
   }
   function clearResult(leg){
     if(!leg)return null;
-    const {final,checked,failed,...base}=leg;
+    const {final,checked,failed,live,...base}=leg;
     return base;
   }
   function confirmDates(r,dates){
@@ -52,6 +52,8 @@
     if(force||!leg.checked||leg.checked>now)return true;
     const age=now-start;
     if(age>7*24*hour)return false;
+    // Games that may still be on: refresh the live score every 2 minutes.
+    if(age<6*hour)return now-leg.checked>=2*60000;
     return now-leg.checked>=(age>24*hour?6*hour:15*60000);
   }
   function queryDates(leg){
@@ -116,7 +118,8 @@
         let games=keys.flatMap(k=>fetched.get(k));
         if(leg.legacy)games=games.filter(e=>day(e.start)===leg.date);
         const final=MoonScoreboard.match(leg,games);
-        return {...leg,checked:now,failed:false,final:final||null};
+        const live=final?null:MoonScoreboard.live(leg,games);
+        return {...leg,checked:now,failed:false,final:final||null,live:live?{...live,at:now}:null};
       });
       changes.set(r,settle(r,legs));
     }

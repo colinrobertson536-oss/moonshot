@@ -62,3 +62,9 @@
 #tracker .score-ticket{cursor:pointer;transition:border-color .12s}
 #tracker .score-ticket:hover{border-color:#647a46}
 #tracker .score-ticket details>*:not(summary){cursor:auto}
+/* Live scores */
+.grade[data-grade=Live]{background:#1f2a36;color:#91b9ff}
+.grade[data-grade=Live]::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff5a5a;margin-right:6px;vertical-align:1px;animation:livePulse 1.4s ease-in-out infinite}
+@keyframes livePulse{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.grade[data-grade=Live]::before{animation:none}}
+.grade[data-grade=Pending],.grade[data-grade=Void]{color:var(--dim)}
