@@ -58,3 +58,7 @@
   .score-leg{align-items:flex-start;gap:6px}
   .grade{padding:5px 7px}
 }
+/* The whole saved ticket opens its selections. */
+#tracker .score-ticket{cursor:pointer;transition:border-color .12s}
+#tracker .score-ticket:hover{border-color:#647a46}
+#tracker .score-ticket details>*:not(summary){cursor:auto}

@@ -61,3 +61,10 @@
 @media(max-width:620px){.tn-thead{grid-template-columns:1fr 1fr}.tn-conf{text-align:left}.tn-legodds{float:none;display:block}}
 .tn-chips .tn-value{margin-left:auto}
 .tn-chips .tn-value[aria-pressed=true]{color:#13190b;background:var(--acid);border-color:var(--acid)}
+/* Max payout */
+.dg-filters{display:grid;gap:2px;margin-bottom:4px}
+.dg-filters .tn-chips small{color:var(--dim);font-weight:450;margin-left:4px}
+.dg-filters .tn-chips button[aria-pressed=true] small{color:inherit}
+.dg-gap{flex:1}
+.dg-sport{font-size:10px;font-weight:650;text-transform:uppercase;padding:2px 6px;border-radius:10px;background:#1f2a36;color:#91b9ff;margin-left:4px}
+.dg-line{font-size:10px;font-weight:700;text-transform:uppercase;padding:2px 6px;border-radius:10px;background:var(--acid);color:#13190b}

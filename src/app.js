@@ -17,7 +17,7 @@ const metric=(label,value,cls='')=>`<div><small>${label}</small><b class="${cls}
 const sign=n=>n<0?'negative':n>0?'positive':'';
 const unique=data=>Array.from(new Set(data));
 const modes={payout:'Highest payout',chance:'Best chance',value:'Best value',near:'Near $15K'};
-const pages={tonight:['Tonight','trophy'],board:['Builder','ticket'],weekend:['Weekend','orbit'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],
+const pages={tonight:['Tonight','trophy'],degen:['Max payout','orbit'],board:['Builder','ticket'],weekend:['Weekend','orbit'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],
   paper:['Free Money <span class="paper-flag">Paper</span>','chart-no-axes-column-increasing'],
   slip:['Slip reader','scan-line'],strategies:['Strategies','chart-no-axes-column-increasing'],tracker:['Results','notebook-text']};
 const priority={basketball_ncaab:'College basketball',mma_mixed_martial_arts:'UFC / MMA',americanfootball_nfl:'NFL',americanfootball_ncaaf:'College football',basketball_wncaab:'College basketball (W)'};
@@ -86,10 +86,10 @@ function summary(){
 }
 function nav(to){
   page=to;
-  // Two tabs: tonight's tickets and the results of what you tracked. The other
+  // Three tabs: tonight's tickets, multi-sport max payouts and tracked results. The other
   // screens stay in the build and still open from links, hashes and launch flags.
   const entry=([id,[label,symbol]])=>`<button data-action="page" data-idx="${id}" ${page===id?'aria-current="page"':''}>${icon(symbol)}${label}</button>`;
-  html('nav',['tonight','tracker'].map(id=>entry([id,pages[id]])).join(''));
+  html('nav',['tonight','degen','tracker'].map(id=>entry([id,pages[id]])).join(''));
   Object.keys(pages).forEach(id=>$(id).hidden=id!==page);
   refreshPanels();
   if(page==='tracker'){tracker();void paper.check();}
@@ -311,6 +311,7 @@ const panelOptions={
 };
 function refreshPanels(){
   if(page==='tonight')tonightView.render();
+  if(page==='degen')degenView.render();
   if(page==='strategies')daily.refresh();
   if(page==='weekend')weekendView.render();
   if(page==='paper')paperView.render();
@@ -858,6 +859,7 @@ const actions={
   },
   back(){nav('optimizer');},
   tonightTrack:idx=>tonightView.track(idx),tonightAll:()=>tonightView.toggleAll(),tonightRange:id=>tonightView.range(id),tonightValue:()=>tonightView.value(),
+  degenTrack:idx=>degenView.track(idx),degenNight:k=>degenView.night(k),degenBook:b=>degenView.book(b),degenFloor:f=>degenView.floor(f),degenSort:s=>degenView.sort(s),
   mode(value){
     const rerank=value==='near'||mode==='near';
     mode=value;selected=0;visibleCount=20;
@@ -880,6 +882,12 @@ const actions={
 };
 document.addEventListener('click',async ev=>{
   const control=ev.target.closest('[data-action]');
+  // Click anywhere on a saved ticket in Results to open or close its selections.
+  const saved=ev.target.closest('#tracker .score-ticket');
+  if(saved&&!control&&!ev.target.closest('button,select,input,a,label,summary,details')&&!String(window.getSelection?.()||'')){
+    const selections=saved.querySelector('details[data-ticket]');
+    if(selections)selections.open=!selections.open;
+  }
   if(!control)return;
   try{await actions[control.dataset.action](control.dataset.idx);}
   catch(e){report(e);}
@@ -934,6 +942,7 @@ const mix=MoonMix.mount($('mix'),choice=>{
 });
 MoonDraft.mount($('board'),panelOptions);
 MoonPicks.mount($('picks'),panelOptions);
+const degenView=MoonDegen.mount($('degen'),{...panelOptions,esc,btn,icon,money});
 const tonightView=MoonTonight.mount($('tonight'),{...panelOptions,esc,btn,icon,money});
 load([],'None');
 const trackerOnly=location.hash==='#tracker';
