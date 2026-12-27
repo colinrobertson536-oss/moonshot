@@ -9,12 +9,14 @@ const ocr = require('./ocr.cjs');
 const worker = [odds,read('src/engine.js'),read('src/history.js'),read('src/worker.js')].join('\n');
 const peer = read('node_modules/peerjs/dist/peerjs.min.js').split('//# sourceMappingURL=')[0];
 const script = [peer, odds, 'const workerSource='+JSON.stringify(worker)+';',
-  read('src/room-codec.js'), read('src/rooms.js'), read('src/hosted.js'), read('src/pricing.js'),
+  read('src/room-codec.js'), read('src/rooms.js'), read('src/hosted.js'), read('src/stake.js'), read('src/pricing.js'),
   read('src/schedule.js'), read('src/mix.js'), read('src/preferences.js'), read('src/startup.js'),
-  read('src/scoreboard.js'),read('src/ticket-legs.js'),read('src/results.js'),read('src/tracker.js'),
-  ocr(), read('src/draft.js'), read('src/picks.js'), read('src/slip.js'), read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
+  read('src/scoreboard.js'),read('src/ticket-legs.js'),read('src/sport-tag.js'),read('src/team-logos.js'),read('src/results.js'),read('src/tracker-import.js'),read('src/tracker.js'),
+  read('src/paper-screen.js'),read('src/paper-view.js'),read('src/weekend.js'),read('src/weekend-board.js'),read('src/weekend-view.js'),
+  read('src/strategy-markets.js'),read('src/strategies.js'),read('src/brief.js'),read('src/daily.js'),read('src/strategies-view.js'),read('src/retire.js'),
+  ocr(), read('src/draft.js'), read('src/picks.js'), read('src/free-odds.js'), read('src/tonight.js'), read('src/degen.js'), read('src/slip.js'), read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
 const hash = crypto.createHash('sha256').update(script,'utf8').digest('base64');
-const styles = ['main','draft','picks','slip','mix','tracker'].map(f=>read('src/'+f+'.css')).join('\n').replace('INTERDATA',asset('assets/inter.woff2')).replace('LUNARDATA',asset('assets/lunar.webp'));
+const styles = ['main','draft','picks','slip','mix','tracker','paper','weekend','strategies','tonight'].map(f=>read('src/'+f+'.css')).join('\n').replace('INTERDATA',asset('assets/inter.woff2')).replace('LUNARDATA',asset('assets/lunar.webp'));
 const brand = 'data:image/svg+xml;base64,'+Buffer.from(read('src/brand.svg')).toString('base64');
 const packages = ['peerjs','sdp','eventemitter3','webrtc-adapter','peerjs-js-binarypack','@msgpack/msgpack'];
 const notices = ['Inter','Lucide'].map(x=>read('src/assets/'+x+'-LICENSE.txt'))

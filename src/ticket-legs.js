@@ -86,5 +86,23 @@
     return legs.map((leg, i) => keys.indexOf(keys[i]) === keys.lastIndexOf(keys[i]) ? leg : null);
   }
 
-  globalThis.MoonTicketLegs = Object.freeze({fromEvent, legacy, sportKey});
+  // Picks and saved games are paired by position. Tickets from the Tonight and
+  // Max payout screens before 2026-12-26 saved them in different orders, so
+  // put each game back under the pick that names it. Unchanged unless every
+  // pick names exactly one saved game.
+  function align(record) {
+    const {picks, legs} = record ?? {};
+    if (!Array.isArray(picks) || !Array.isArray(legs) || picks.length !== legs.length || picks.length < 2) return record;
+    const wanted = picks.map(readPick);
+    if (wanted.some(w => !w)) return record;
+    const same = (leg, w) => !!leg && !leg.legacy && leg.sportKey === w.sportKey && Array.isArray(leg.outcomes) &&
+      leg.outcomes[leg.index] === w.outcomes[w.index] &&
+      leg.outcomes.slice(0, 2).sort().join('|') === w.outcomes.slice(0, 2).sort().join('|');
+    const order = wanted.map(w => legs.filter(leg => same(leg, w)));
+    if (order.some(m => m.length !== 1) || new Set(order.map(m => m[0])).size !== legs.length) return record;
+    if (order.every((m, i) => m[0] === legs[i])) return record;
+    return {...record, legs:order.map(m => m[0])};
+  }
+
+  globalThis.MoonTicketLegs = Object.freeze({fromEvent, legacy, sportKey, align});
 })();

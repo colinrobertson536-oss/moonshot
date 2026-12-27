@@ -1,4 +1,22 @@
-**Moonshot 1.4.0** tracks paper wins and losses automatically. Choose **Track ticket** in Builder or Optimizer. **Tracker** checks ESPN for final results when Moonshot opens and every 15 minutes for recent games while open. No additional keys or odds credits are needed. Older tickets that lack start times have a **Set dates** option when their picks can be identified.
+**Moonshot 1.6.4** organizes Strategies into Today, Performance and History. Review shared games before saving. Compare settled results over 7, 30, 90 or 365 days and filter prior comparisons by strategy and status. A missing or stale board now explains why there is no preview. Score checks wait for a game to start.
+
+The desktop app saves a small local summary of paper strategy results for the morning report. It excludes the personal Tracker, picks, odds, account details and credentials. Launching with `--strategies` opens this view without automatically loading paid odds.
+
+**Moonshot 1.6.3** gives Strategies an independent odds feed and a dedicated file importer. Each strategy builds its own paper ticket without reading Tracker tickets, Weekend backups or personal book filters. Today’s tickets and their price source appear above the 365-day results. Existing comparisons keep their original prices and outcomes.
+
+**Moonshot 1.6.2** adds a separate $30 single favorite alongside the three daily paper parlays. Compare the single with the low-risk parlay on matching dates. Past dates stay as saved. The original expected-value comparison is retired and no longer graded. Desktop upgrades verify the original JSON in Downloads before clearing those records. Tracker and settings stay intact.
+
+**Moonshot 1.6.1** compares low, medium and high risk by estimated win probability. Opt in to daily paper tracking while Moonshot is open. Tracking uses existing prices, saves one complete set per qualifying day and leaves missing dates empty. The earlier expected-value comparisons remain in Legacy strategies.
+
+**Moonshot 1.6.0** adds Weekend and Strategies. Generate or shuffle up to ten same-day paper parlays on an existing board. Compare three approaches on equal paper stakes over the next year. Track results in separate histories. New tickets start at $30 with a three-way breakdown. Tracker supports a preview, export and undo for a verified replacement batch. Singles remain available in Free Money.
+
+**Moonshot 1.5.1** adds **Tracker → Import JSON** for paper tickets. Review new tickets and skipped duplicates before confirming. Your saved tickets and results stay intact. Open the desktop app with `--tracker` to check tickets without spending odds credits on startup.
+
+**Moonshot 1.5.0** adds **Free Money · Paper simulation**. Compare upcoming favorites with three or more complete price quotes. Each card shows the implied probability, estimated loss risk, full downside and possible profit. Filters include sport, date, estimated win chance and positive modeled value. A high win rate can still lose money. Choose **Track on paper** to follow a hypothetical single in Tracker.
+
+Moonshot tracks paper wins and losses automatically. Choose **Track ticket** in Builder or Optimizer. **Tracker** checks ESPN for final results when Moonshot opens and every 15 minutes for recent games while open. No additional keys or odds credits are needed. Older tickets that lack start times have a **Set dates** option when their picks can be identified.
+
+The Tracker separates each ticket’s save time from the game dates and shows pending picks alongside confirmed results. For older tickets, confirm suggested dates from your live board or choose **Today** and check each date. The tracker recognizes both common spellings of UT Martin’s team name.
 
 See each pick’s result in **View selections**. A verified loss settles a parlay immediately. Every pick has to win for a winning ticket. Manual changes stay in place until **Resume auto-check**. Use the ticket menu for ties, voids, unsupported games or corrections.
 

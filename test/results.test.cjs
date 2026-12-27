@@ -16,6 +16,18 @@ const fixture=(n,finished=true,tie=false)=>({competitions:[{
 const record=(...legs)=>({source:'Hosted odds',created:'2026-12-12T15:00:00Z',status:'Open',legs,picks:legs.map((_,i)=>'Pick '+i),stake:30,gross:100});
 const request=async()=>({events:[fixture(1),fixture(2),fixture(3,false),fixture(4,true,true)]});
 
+test('college aliases require the entire matchup and board date suggestions reject duplicates',()=>{
+  const leg={sportKey:'basketball_ncaab',outcomes:['Tenn-Martin Skyhawks','East Panthers'],index:0,legacy:true,start:null};
+  const event={...side(1,0,'basketball_ncaab'),outcomes:['East Panthers','UT Martin Skyhawks']};
+  assert.equal(MoonScoreboard.boardDate(leg,[event]),start);
+  assert.equal(MoonScoreboard.boardDate(leg,[event,event]),null);
+  assert.equal(MoonScoreboard.boardDate(leg,[{...event,sportKey:'basketball_wncaab'}]),null);
+  assert.equal(MoonScoreboard.boardDate(leg,[{...event,outcomes:['East Panthers','Skyhawks']}]),null);
+  const game=fixture(1);
+  game.competitions[0].competitors.forEach((c,i)=>c.team.displayName=event.outcomes[i]);
+  assert.equal(MoonScoreboard.match(leg,MoonScoreboard.parse(leg.sportKey,{events:[game]})).status,'Won');
+});
+
 test('one league/day call covers multiple single and parlay tickets even after restart',async()=>{
   const tickets=[record(side(1)),record(side(1),side(2)),record(side(2,1)),record(side(1),side(3)),record(side(1,1),side(3)),record(side(4))];
   const calls=[];
@@ -27,7 +39,11 @@ test('one league/day call covers multiple single and parlay tickets even after r
   assert.equal(next[0].legs[0].final.score,'Home 1 28–20 Away 1');
   assert.equal(tickets[0].legs[0].final,undefined);
   const restored=JSON.parse(JSON.stringify(next)).map(prepare);
-  assert.equal(plan(restored,now+12*60000).jobs.size,0);
+  // Game 3 is still on: its live score is stored and rechecked every 2 minutes.
+  assert.deepEqual(next[3].legs[1].live,{score:'Home 3 28–20 Away 3',detail:'',leading:true,at:now});
+  assert.equal(next[0].legs[0].live,null);
+  assert.equal(plan(restored,now+60000).jobs.size,0);
+  assert.equal(plan(restored,now+2*60000).jobs.size,1);
   const updated=await check(restored,{now:now+16*60000,request:async()=>({events:[fixture(3)]})});
   assert.equal(updated.changes.size,2);
   assert.equal(updated.changes.get(restored[3]).status,'Won');

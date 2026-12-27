@@ -12,10 +12,11 @@
     const cents = Math.floor(grossLimit * 100 / decimal);
     return (overCap((cents + 1) / 100 * decimal) ? cents : cents + 1) / 100;
   }
-  function capNotice(gross, decimal) {
+  function capNotice(gross, decimal, minimum = 0) {
     if (!overCap(gross)) return '';
     const max = maxStake(decimal);
     if (max === null) return 'Over $20,000. Check the quoted odds.';
+    if (max < minimum) return 'Over $20,000 even at the $' + minimum + ' paper minimum. Try fewer picks or shorter odds.';
     if (max === 0) return 'Over $20,000 even at a $0.01 stake. No positive stake in cents fits.';
     return 'Over $20,000. Maximum stake at these odds is ' +
       max.toLocaleString('en-US', {style:'currency',currency:'USD'}) + '.';
@@ -111,9 +112,11 @@
     };
   }
 
-  function quote(events, legs, stake, books) {
+  function quote(events, legs, stake, books, { references = false } = {}) {
     validateStake(stake);
-    return price(select(events, legs), stake, bookSet(books));
+    const picks = select(events, legs), allowed = bookSet(books);
+    if (references && picks.length === 1) return single(picks[0], stake, allowed);
+    return price(picks, stake, allowed);
   }
 
   // Never infer the quality of a price from that same book alone. Check
@@ -222,8 +225,9 @@
   // A two-way opposite covers one route to a loss. Other misses on a
   // multi-event ticket can still lose both stakes. Do not invent a single
   // opposite for a three-way market, where another outcome remains.
-  function hedge(events, legs, stake, gross, books) {
+  function hedge(events, legs, stake, gross, books, minimum = 0) {
     validateStake(stake);
+    if (!Number.isFinite(minimum) || minimum < 0) throw new RangeError('Check the minimum stake.');
     if (!Number.isFinite(gross) || gross < stake) throw new RangeError('Check the original total return.');
     const picks = select(events, legs), allowed = bookSet(books);
     if (overCap(gross)) return null;
@@ -232,14 +236,18 @@
     let best = null;
     for (const pick of picks) {
       const index = 1 - pick.index;
-      let book = null, decimal = 0;
+      let book = null, decimal = 0, amount = 0;
       for (const [name, { prices }] of pick.sources) {
         if (prices.length !== 2 || (allowed && !allowed.has(name))) continue;
-        if (prices[index] > decimal) { book = name; decimal = prices[index]; }
+        const price = prices[index];
+        if (price <= decimal || stake / (price - 1) > grossLimit) continue;
+        // Check the capped return at the actual paper stake. A shorter
+        // price can still qualify when the highest price exceeds the cap.
+        const required = Math.max(minimum, cover(stake, price));
+        if (overCap(required * price)) continue;
+        book = name; decimal = price; amount = required;
       }
-      if (!book || stake / (decimal - 1) > grossLimit) continue;
-      const amount = cover(stake, decimal);
-      if (overCap(amount * decimal)) continue;
+      if (!book) continue;
       const result = scenarios(stake, gross, amount, decimal);
       const next = {
         id: pick.id, index, book, decimal, stake: amount, probability: 1 - pick.probability,

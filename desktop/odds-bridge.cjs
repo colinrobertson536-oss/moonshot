@@ -12,7 +12,15 @@ const SCORE_ROUTES = {
   basketball_nba: ['basketball/nba'],
   basketball_wnba: ['basketball/wnba'],
   icehockey_nhl: ['hockey/nhl'],
-  baseball_mlb: ['baseball/mlb']
+  baseball_mlb: ['baseball/mlb'],
+  // Free odds read ESPN pregame lines from these soccer scoreboards too.
+  soccer_epl: ['soccer/eng.1'],
+  soccer_spain_la_liga: ['soccer/esp.1'],
+  soccer_italy_serie_a: ['soccer/ita.1'],
+  soccer_germany_bundesliga: ['soccer/ger.1'],
+  soccer_france_ligue_one: ['soccer/fra.1'],
+  soccer_usa_mls: ['soccer/usa.1'],
+  soccer_uefa_champs_league: ['soccer/uefa.champions']
 };
 const ROOM = 'https://moonshot-rooms-536.elephantfoot123.chatgpt.site/room';
 const MAX_RESPONSE = 12 * 1024 * 1024;

@@ -18,14 +18,17 @@
 <div id="roomBanner" aria-live="polite" hidden></div>
 <div id="opening" role="status" aria-live="polite" hidden></div>
 <div id="alerts"></div>
-<section id="optimizer">
+<section id="tonight"></section>
+<section id="degen" hidden></section>
+<section id="optimizer" hidden>
 <div class="heading"><div><h1>Ticket optimizer</h1><div id="summary" class="muted"></div></div><div class="row"><button data-action="refreshBoard" class="secondary" id="updatePrices" hidden>Refresh prices</button><button data-action="filters" class="secondary" id="filters"></button></div></div>
 <form id="params" class="panel">
 <div id="mix"></div>
-<label>Stake per ticket<span class="control"><span>$</span><input id="stake" type="number" step=".01" min=".01" max="1000000" required value="30"></span></label>
+<label>Stake per ticket · $30 min<span class="control"><span>$</span><input id="stake" type="number" step=".01" min="30" max="1000000" required value="30" aria-describedby="stakeSplit"></span></label>
 <label>Ticket type<span class="control"><select id="ticketType"><option value="any">Singles + parlays</option><option value="parlays">Parlays only</option><option value="singles">Singles only</option></select></span></label>
 <label>Max legs<span class="control"><select id="legs"></select></span></label>
 <button class="primary" id="optimize">Find tickets</button>
+<small id="stakeSplit" aria-live="polite"></small>
 <div id="chanceControl">
   <div class="floorSummary"><label for="hitFloor">Minimum estimated hit chance</label><output for="hitFloor" id="floorReadout"></output></div>
   <div class="floorTrack"><small>Longer shots</small><input type="range" min="1" max="99" value="50" step="1" id="hitFloor" aria-describedby="floorNote"><small>Higher chance</small><span>0.1% is an estimated 1 in 1,000 chance.</span></div>
@@ -46,10 +49,15 @@
 </div>
 </section>
 <section id="board" hidden></section>
+<section id="weekend" hidden></section>
+<section id="strategies" hidden></section>
+<input type="file" id="strategyFile" accept=".json,application/json" hidden>
 <section id="picks" hidden></section>
+<section id="paper" hidden></section>
 <section id="slip" hidden></section>
 <section id="tracker" hidden></section>
-<footer><span>Moonshot 1.4.0 · Paper analysis only</span><button data-action="help">How estimates work</button></footer>
+<input id="trackerFile" type="file" accept=".json,application/json" hidden>
+<footer><span>Moonshot 1.6.4 · Paper analysis only</span><button data-action="help">How estimates work</button></footer>
 </main>
 <dialog id="modal" aria-labelledby="dialogtitle"><div id="contents"></div></dialog>
 <div id="toast" role="status" hidden></div>

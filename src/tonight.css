@@ -1,0 +1,81 @@
+/* Tonight: the default screen. */
+.tn-head .row{align-items:end}
+.tn-stake{display:flex;align-items:center;gap:10px}
+.tn-stake .control{width:110px;height:40px;font-size:15px}
+.tn-honest{display:flex;gap:10px;align-items:flex-start;padding:12px 16px;margin-bottom:16px;border:1px solid #3a4a2e;border-radius:12px;background:#171f15;color:#d4d8df;font-size:13px;line-height:1.5}
+.tn-honest .icon{color:var(--acid);margin-top:2px}
+.tn-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:18px;align-items:start}
+.tn-list{display:grid;gap:12px}
+.tn-pick{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:16px;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--panel);border-left:4px solid #3a3f46}
+.tn-pick.tn-high{border-left-color:var(--acid)}
+.tn-pick.tn-medium{border-left-color:#f0c372}
+.tn-pick.tn-low{border-left-color:var(--warn)}
+.tn-rank{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#22262b;color:var(--dim);font-weight:650;font-size:13px}
+.tn-meta{display:flex;gap:10px;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.02em}
+.tn-main h3{font-size:19px;margin-top:6px;letter-spacing:-.03em}
+.tn-ml{font-size:13px;color:var(--dim);font-weight:500}
+.tn-game{margin-top:2px}
+.tn-why{margin:10px 0 0;padding-left:18px;color:#c9ced5;font-size:13px;line-height:1.55}
+.tn-side{display:grid;gap:10px;justify-items:end;text-align:right;min-width:150px}
+.tn-odds b{display:block;font-size:24px;font-weight:700;letter-spacing:-.04em}
+.tn-odds small,.tn-conf small,.tn-pay small{display:block}
+.tn-conf b{display:block;font-size:20px;font-weight:680}
+.tn-badge{display:inline-block;font-size:11px;font-weight:650;padding:3px 8px;border-radius:20px;background:#22262b;color:var(--dim);margin-bottom:4px}
+.tn-high .tn-badge{background:#2a3a1e;color:var(--acid)}
+.tn-medium .tn-badge{background:#3a3220;color:#f0c372}
+.tn-low .tn-badge{background:#3d2522;color:var(--warn)}
+.tn-pay b{color:var(--mint);font-size:15px}
+.tn-side button{padding:7px 12px;font-size:12px}
+.tn-more{justify-self:start}
+.tn-aside{display:grid;gap:12px;position:sticky;top:16px}
+.tn-parlay{padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(140deg,#1d2926,transparent 80%),var(--panel);display:grid;gap:10px}
+.tn-risk{background:#2c2533;color:#e6b0ff}
+.tn-bag{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tn-bag b{font-size:30px;color:var(--acid);letter-spacing:-.045em;font-weight:700}
+.tn-hit{font-size:13px;color:#d4d8df}
+.tn-legs{margin:0;padding-left:20px;display:grid;gap:4px;font-size:13px}
+.tn-parlay button{justify-self:start;padding:7px 12px;font-size:12px}
+.tn-fine{font-size:12px;color:var(--dim);line-height:1.5}
+.tn-empty{padding:32px;display:grid;gap:12px;justify-items:start}
+@media(max-width:900px){.tn-grid{grid-template-columns:1fr}.tn-aside{position:static}}
+/* 10x–50x tickets */
+.tn-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tn-chips button{font-size:12px;background:var(--panel);border-color:var(--line);padding:8px 13px;color:var(--dim);border-radius:20px}
+.tn-chips button[aria-pressed=true]{color:var(--acid);background:#222c20;border-color:#647a46}
+.tn-ticket{padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--panel);border-left:4px solid #3a3f46;display:grid;gap:12px}
+.tn-ticket.tn-high{border-left-color:var(--acid)}.tn-ticket.tn-medium{border-left-color:#f0c372}.tn-ticket.tn-low{border-left-color:#e6b0ff}
+.tn-ticket.tn-low .tn-badge{background:#2c2533;color:#e6b0ff}
+.tn-thead{display:grid;grid-template-columns:34px auto 1fr auto;gap:18px;align-items:center}
+.tn-mult b{display:block;font-size:30px;font-weight:750;letter-spacing:-.05em;color:var(--acid)}
+.tn-mult small,.tn-conf small{display:block}
+.tn-conf{text-align:right}
+.tn-ticket .tn-legs{padding-left:22px;gap:6px}
+.tn-ticket .tn-legs li{display:list-item}
+.tn-leg{display:inline}
+.tn-legodds{float:right;font-weight:620}
+.tn-legodds small{color:var(--dim);font-weight:500;margin-left:6px}
+.tn-dog{font-size:10px;font-weight:650;text-transform:uppercase;padding:2px 6px;border-radius:10px;background:#3a3220;color:#f0c372}
+.tn-foot{align-items:flex-end;gap:16px}
+.tn-foot .tn-why{margin:0}
+.tn-foot button{padding:7px 12px;font-size:12px;flex:none}
+@media(max-width:620px){.tn-thead{grid-template-columns:1fr 1fr}.tn-conf{text-align:left}.tn-legodds{float:none;display:block}}
+.tn-chips .tn-value{margin-left:auto}
+.tn-chips .tn-value[aria-pressed=true]{color:#13190b;background:var(--acid);border-color:var(--acid)}
+/* Max payout */
+.dg-filters{display:grid;gap:2px;margin-bottom:4px}
+.dg-filters .tn-chips small{color:var(--dim);font-weight:450;margin-left:4px}
+.dg-filters .tn-chips button[aria-pressed=true] small{color:inherit}
+.dg-gap{flex:1}
+.dg-sport{font-size:10px;font-weight:650;text-transform:uppercase;padding:2px 6px;border-radius:10px;background:#1f2a36;color:#91b9ff;margin-left:4px}
+.dg-line{font-size:10px;font-weight:700;text-transform:uppercase;padding:2px 6px;border-radius:10px;background:var(--acid);color:#13190b}
+.dg-hint{align-self:center;margin-left:6px}
+/* Sport icon and league tag; college is orange and labelled */
+.sp-tag{display:inline-flex;align-items:center;gap:4px;margin-right:7px;padding:1px 7px 1px 4px;border-radius:10px;background:#1f2a36;color:#91b9ff;font-size:10px;font-weight:700;letter-spacing:.02em;vertical-align:1px;white-space:nowrap}
+.sp-icon{font-size:13px;line-height:1;font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif}
+.sp-league{text-transform:uppercase}
+.sp-college{background:#3a2a1a;color:#ffbe7a}
+.sp-level{padding:0 5px;border-radius:7px;background:#ffbe7a;color:#2a1b0c;font-size:9px;text-transform:uppercase}
+.score-leg .sp-tag{margin-bottom:2px}
+/* Team logos */
+.tm-logo{width:18px;height:18px;object-fit:contain;vertical-align:-4px;margin-right:6px;flex:none;filter:drop-shadow(0 0 1px rgba(255,255,255,.45))}
+.score-leg .tm-logo{width:20px;height:20px}

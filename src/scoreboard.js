@@ -22,6 +22,16 @@
     const text = input.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i')
       .replace(/[.'’‘ʼʻ]/g, '').replace(/[\s\p{Pd}]+/gu, ' ').trim();
     if (sportKey === ufc) return text === 'carlos diego ferreira' ? 'diego ferreira' : text;
+    if (/^(?:basketball_w?ncaab|americanfootball_ncaaf)$/.test(sportKey)) {
+      if (/^(?:tenn|tennessee|ut) martin skyhawks$/.test(text)) return 'ut martin skyhawks';
+      if (/^nicholls (?:st|state) colonels$/.test(text)) return 'nicholls colonels';
+      if (/^mcneese (?:st|state) cowboys$/.test(text)) return 'mcneese cowboys';
+      if (/^sam houston (?:st|state) bearkats$/.test(text)) return 'sam houston bearkats';
+      if (/^grambling (?:st|state) tigers$/.test(text)) return 'grambling tigers';
+      if (/^appalachian (?:st|state) mountaineers$/.test(text)) return 'app st mountaineers';
+      if (/^(?:connecticut|uconn) huskies$/.test(text)) return 'uconn huskies';
+      if (/^(?:mississippi|ole miss) rebels$/.test(text)) return 'ole miss rebels';
+    }
     return text.replace(/\bstate\b/g, 'st').replace(/^saint /, 'st ').replace(/^los angeles /, 'la ');
   }
 
@@ -45,13 +55,34 @@
         const final = type?.state === 'post' && type.completed === true && type.name === 'STATUS_FINAL';
         const scores = c.competitors.map(side => points(side.score));
         const winners = c.competitors.map(side => typeof side.winner === 'boolean' ? side.winner : null);
-        events.push({sportKey, eventId, start: new Date(ms).toISOString(), names, final, scores, winners});
+        // state and detail feed live scores ("in" with a clock such as "Q3 4:12").
+        const state = typeof type?.state === 'string' ? type.state : '';
+        const detail = String(type?.shortDetail || type?.detail || '').slice(0, 40);
+        events.push({sportKey, eventId, start: new Date(ms).toISOString(), names, final, scores, winners, state, detail});
       }
     }
     return events;
   }
 
   function match(leg, events) {
+    const located = locate(leg, events);
+    if (!located) return null;
+    const {found, a, outcomes, index, sportKey} = located;
+    return grade(found, a, outcomes, index, sportKey);
+  }
+
+  // The score of a game in progress for this pick, or null.
+  function live(leg, events) {
+    const located = locate(leg, events);
+    const found = located?.found;
+    if (!found || found.final || found.state !== 'in' || found.scores.includes(null)) return null;
+    const {a, outcomes} = located, first = found.names.indexOf(a);
+    if (leg.sportKey === ufc) return {score:'In progress', detail:found.detail};
+    return {score:outcomes[0] + ' ' + found.scores[first] + '–' + found.scores[1 - first] + ' ' + outcomes[1], detail:found.detail,
+      leading:found.scores[first] === found.scores[1 - first] ? null : (found.scores[first] > found.scores[1 - first]) === (leg.index === 0)};
+  }
+
+  function locate(leg, events) {
     const {sportKey, outcomes, index, start} = leg ?? {};
     if (!Object.hasOwn(sports, sportKey) || ![2, 3].includes(list(outcomes).length) ||
         !Number.isInteger(index) || index < 0 || index >= outcomes.length ||
@@ -74,6 +105,10 @@
       if (found && JSON.stringify(found) !== JSON.stringify(e)) return null;
       found = e;
     }
+    return found ? {found, a, b, outcomes, index, sportKey} : null;
+  }
+
+  function grade(found, a, outcomes, index, sportKey) {
     if (!found?.final) return null;
     const {eventId, winners, scores} = found;
     const review = score => ({status: 'Review', score, eventId});
@@ -95,5 +130,13 @@
     return {status: found.names[winner] === name(outcomes[index], sportKey) ? 'Won' : 'Lost', score, eventId};
   }
 
-  globalThis.MoonScoreboard = Object.freeze({sports, parse, match});
+  // A suggestion only. The user confirms dates before older tickets are graded.
+  function boardDate(leg, games) {
+    if (!leg?.legacy || !Object.hasOwn(sports,leg.sportKey)) return null;
+    const pair = names => JSON.stringify(names.slice(0,2).map(s=>name(s,leg.sportKey)).sort());
+    const wanted = pair(leg.outcomes);
+    const matches = games.filter(g=>MoonTicketLegs.sportKey(g)===leg.sportKey && pair(g.outcomes)===wanted);
+    return matches.length===1 ? matches[0].start : null;
+  }
+  globalThis.MoonScoreboard = Object.freeze({sports, name, parse, match, live, boardDate});
 })();
