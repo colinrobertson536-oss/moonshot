@@ -108,12 +108,15 @@
     const hasDates=r=>r.legs.some(leg=>leg?.legacy&&results.supported(leg));
     const needsDate=r=>r.legs.some(leg=>leg?.legacy&&results.supported(leg)&&!leg.date);
     const editable=r=>r.manual||r.status!=='Open'&&!r.auto;
+    // A game in progress: is this pick ahead right now? Tied and UFC stay plain Live.
+    const liveState=leg=>leg.live.leading===true?'Currently Winning':leg.live.leading===false?'Currently Losing':'Live';
+    const liveStates=['Currently Winning','Currently Losing','Live'];
     function describe(leg){
       if(!results.supported(leg))return ['Manual','No automatic score coverage'];
       if(leg.legacy&&!leg.date)return ['Set date','Older ticket · Confirm the event date'];
       const time=leg.legacy?iso(leg.date)+' ET':stamp(leg.start);
       if(leg.final)return [leg.final.status,time+' · '+leg.final.score];
-      if(leg.live)return ['Live',leg.live.score+(leg.live.detail?' · '+leg.live.detail:'')+(leg.live.leading===true?' · Winning':leg.live.leading===false?' · Trailing':'')];
+      if(leg.live)return [liveState(leg),leg.live.score+(leg.live.detail?' · '+leg.live.detail:'')];
       if(leg.failed)return ['Retry','Scores unavailable · '+time];
       if(leg.legacy?leg.date>results.day(Date.now()):Date.parse(leg.start)>Date.now())return ['Upcoming',time];
       if(leg.checked&&(leg.legacy?leg.date<results.day(leg.checked):leg.checked-Date.parse(leg.start)>12*3600000))
@@ -143,7 +146,10 @@
         return Number.isFinite(ms)&&(min===null||ms<min)?ms:min;
       },null);
       const nextDateShort=nextStartMs!==null?new Date(nextStartMs).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}):'';
-      const liveNow=legMeta.some(([st])=>st==='Live');
+      const liveNow=legMeta.some(([st])=>liveStates.includes(st));
+      // The ticket is losing if any game in progress is losing, winning if every one is winning.
+      const liveTicket=!liveNow||r.status!=='Open'?'':legMeta.some(([st])=>st==='Currently Losing')?'Currently Losing':
+        legMeta.filter(([st])=>liveStates.includes(st)).every(([st])=>st==='Currently Winning')?'Currently Winning':'Live';
       const allUpcoming=r.status==='Open'&&upcoming>0&&pending===0&&won===0&&lost===0&&review===0;
       const state=manual?'Manual result':r.auto?(r.status==='Won'?'Would have won':'Would have lost'):dateNeeded?'Game date needed':manualNeeded?'Review picks':allUpcoming?(nextDateShort?'Upcoming · '+nextDateShort:'Upcoming'):enabled?'Awaiting finals':'Auto-check off';
       const payout=r.status==='Won'?money(r.gross-r.stake)+' net':r.status==='Lost'?money(-r.stake)+' net':
@@ -151,7 +157,7 @@
       return `<article class="panel section score-ticket">
         <div class="between"><h3>${esc(r.book)} · ${r.picks.length===1?'Single':r.picks.length+' legs'}</h3>
           <div class="row"><small>${state}</small>
-          <strong class="grade" data-grade="${esc(liveNow&&r.status==='Open'?'Live':r.status)}">${esc(liveNow&&r.status==='Open'?'Live':r.status==='Open'?'Pending':r.status)}</strong>
+          <strong class="grade" data-grade="${esc(liveTicket||r.status)}">${esc(liveTicket||(r.status==='Open'?'Pending':r.status))}</strong>
           ${btn('remove','Remove','trash-2','iconbtn',i)}</div></div>
         <p class="note">Saved ${stamp(r.created)} · ${esc(r.source)} · ${money(r.stake)} stake · <strong class="${r.status==='Won'?'positive':r.status==='Lost'?'negative':''}">${payout}</strong>${r.status==='Lost'?' · '+money(r.gross)+' if all picks had won':''}</p>
         ${!manual&&allUpcoming&&nextDateShort?`<p class="hint">Starts ${esc(localStart(r))} · Games haven’t started yet — auto-grades once final scores post on ESPN.</p>`:''}
