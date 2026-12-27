@@ -155,14 +155,25 @@
       if (counts[slot(r.mult)] >= keep) continue;
       // Beats the market: the payout is above what the consensus chance is worth.
       if (positive && r.chance * r.mult <= 1 + 1e-9) continue;
+      const t = make(events, r.legs, r.book, stake);
+      if (!t) continue;
+      out.push(t);
+      counts[slot(t.multiple)]++;
+      if (counts.every(c => c >= keep)) break;
+    }
+    return out.sort((a, b) => b.probability - a.probability);
+  }
+
+  // A full ticket for these legs at one book, or null if it can't be priced.
+  function make(events, legs, book, stake) {
       let t;
-      try { t = MoonPricing.quote(events, r.legs, stake, [r.book]); } catch { continue; }
-      if (MoonPricing.overCap(t.gross)) continue;
+      try { t = MoonPricing.quote(events, legs, stake, [book]); } catch { return null; }
+      if (MoonPricing.overCap(t.gross)) return null;
       t.multiple = t.gross / stake;
       t.stake = stake;
       t.hitEvery = Math.round(1 / t.probability);
       t.breakEven = 1 / t.multiple;
-      t.rows = r.legs.map(l => {
+      t.rows = legs.map(l => {
         const e = events.find(x => x.id === l.id);
         const s = MoonPricing.side(e, l.index), choice = MoonPricing.quote([e], [l], stake, null);
         return {event:e, index:l.index, decimal:e.odds[t.book][l.index], probability:s.probability,
@@ -171,11 +182,7 @@
       t.confidence = t.probability >= .08 ? {tier:'high', label:'Best shot'} :
         t.probability >= .04 ? {tier:'medium', label:'Long shot'} : {tier:'low', label:'Moonshot'};
       t.why = ticketReasons(t);
-      out.push(t);
-      counts[slot(t.multiple)]++;
-      if (counts.every(c => c >= keep)) break;
-    }
-    return out.sort((a, b) => b.probability - a.probability);
+      return t;
   }
 
   function ticketReasons(t) {
@@ -198,6 +205,7 @@
   function mount(root, api) {
     const {esc, icon, btn, money} = api;
     let stake = 30, range = 'all', positive = false, showAll = false, timer, list = [], shownList = [], cache = {};
+    const opened = new Set();
     const us = d => api.getDecimal() ? d.toFixed(2) : d >= 2 ? '+' + Math.round((d - 1) * 100) : '−' + Math.round(100 / (d - 1));
     const label = (e, i) => `${e.league} · ${e.outcomes[i]} (${e.title})`;
     const mult = x => (x >= 10 ? Math.round(x) : x.toFixed(1)) + 'x';
@@ -205,7 +213,7 @@
     function card(t, i) {
       const profit = t.gross - t.stake;
       return `<article class="tn-ticket tn-${t.confidence.tier}">
-        <div class="tn-book">${MoonBooks.html(t.book)}</div>
+        <div class="tn-book">${MoonBooks.html(t.book)}${t.preferredBook ? '<span class="sb-yours">Your book</span>' : ''}${!t.others?.length ? '' : t.best ? '' : '<span class="sb-top">Top payout</span>'}</div>
         <div class="tn-thead">
           <div class="tn-rank">${i + 1}</div>
           <div class="tn-mult"><b>${mult(t.multiple)}</b><small>${t.rows.length === 1 ? 'Single' : t.rows.length + '-leg parlay'} · ${esc(t.book)}</small></div>
@@ -218,6 +226,7 @@
           <span class="tn-legodds">${us(r.decimal)} <small>${pct(r.probability)}</small></span></li>`).join('')}</ol>
         <div class="between tn-foot"><ul class="tn-why">${t.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
           ${btn('tonightTrack', 'Track', 'bookmark', 'secondary', String(i))}</div>
+        ${MoonSameBet.more(t, i, opened.has(t.sig), {esc, money, mult, action:'tonightTrackAlt'})}
       </article>`;
     }
 
@@ -234,7 +243,7 @@
       clearTimeout(timer);
       const events = api.getEvents(), books = api.getBooks(), now = Date.now();
       // The search is the slow part. Reuse it for a minute on the same board and stake.
-      const key = books.join('|') + '#' + stake + '#' + positive;
+      const key = books.join('|') + '#' + stake + '#' + positive + '#' + MoonSameBet.get();
       let scope;
       if (cache.events === events && cache.key === key && now - cache.at < 60000) ({list, scope} = cache);
       else {
@@ -244,6 +253,8 @@
           list = tickets(events, {books: books.length ? books : null, now, stake, positive, until: now + 86400000});
           scope = 'next24';
         }
+        // Each bet once: your book if it has every leg, else the top payout.
+        list = MoonSameBet.group(list, events, {stake, build: a => make(events, a.legs, a.book, stake)});
         cache = {events, key, at:now, list, scope};
       }
       list = list.filter(t => t.rows.every(r => Date.parse(r.event.start) > now));
@@ -255,7 +266,7 @@
           <h1>${scope === 'next24' ? 'Next 24 hours' : 'Tonight'} · 10x–50x</h1>
           <div class="muted">${esc(api.getSource())} · ${scope === 'tonight' ? 'Games until 6 AM' : 'Nothing buildable tonight'} · best hit chance first</div>
         </div>
-        <div class="row"><label class="tn-stake">Stake<span class="control"><span>$</span><input id="tonightStake" type="number" min="30" max="399" step="1" value="${stake}"></span></label>
+        <div class="row">${events.length ? MoonSameBet.picker(books.length ? books : [...new Set(events.flatMap(e => Object.keys(e.odds || {})))], esc) : ''}<label class="tn-stake">Stake<span class="control"><span>$</span><input id="tonightStake" type="number" min="30" max="399" step="1" value="${stake}"></span></label>
         ${events.length ? btn('refreshBoard', 'Refresh', 'rotate-ccw') : ''}</div></div>
         ${list.length || (positive && events.length) ? `<div class="tn-chips" role="group" aria-label="Payout range">${chip('all', 'All 10x–50x')}${chip('low', '10–20x')}${chip('mid', '20–35x')}${chip('high', '35–50x')}<button type="button" class="tn-value" data-action="tonightValue" aria-pressed="${positive}">Beats the market</button></div>${positive ? '<p class="tn-fine">Only tickets whose payout is higher than the books’ consensus chance says it should be. This is the only kind with an edge over time. A lone high price can be stale, so check it at the book.</p>' : ''}
         <p class="tn-honest">${icon('info')}<span>A 10x ticket needs to hit <b>1 in 10</b> to break even, a 50x ticket <b>1 in 50</b>. Most of these will lose — they're ranked by the best real chance, using sportsbook consensus with each book's cut removed. Parlay chances assume the games are unrelated.</span></p>
@@ -279,6 +290,26 @@
       try { field.setSelectionRange(pos, pos); } catch {}
     });
 
+    root.addEventListener('click', e => {
+      const b = e.target.closest('[data-sb="toggle"]');
+      if (!b) return;
+      opened.has(b.dataset.sig) ? opened.delete(b.dataset.sig) : opened.add(b.dataset.sig);
+      render();
+    });
+    root.addEventListener('change', e => {
+      if (e.target.dataset?.sb === 'pref') MoonSameBet.set(e.target.value);
+    });
+
+    // Track the same bet at one of the other books.
+    function trackAlt(idx) {
+      const [i, j] = String(idx).split(':').map(Number);
+      const a = shownList[i]?.others?.[j];
+      const t = a && make(api.getEvents(), a.legs, a.book, stake);
+      if (!t) { render(); throw new Error('That price changed. Check the updated tickets.'); }
+      shownList[i] = t;
+      track(i);
+    }
+
     function track(idx) {
       const t = shownList[Number(idx)];
       if (!t) return render();
@@ -286,11 +317,11 @@
       api.onTrack({...t, legs:t.rows.map(r => ({id:r.event.id, index:r.index})), picks:t.rows.map(r => `${label(r.event, r.index)} ${us(r.decimal)}`)});
     }
 
-    return {render, track,
+    return {render, track, trackAlt,
       toggleAll() { showAll = !showAll; render(); },
       value() { positive = !positive; showAll = false; render(); },
       range(id) { if (buckets[id]) { range = id; showAll = false; render(); } }};
   }
 
-  globalThis.MoonTonight = Object.freeze({picks, parlay, tickets, windowEnd, confidence, mount, MIN_X, MAX_X});
+  globalThis.MoonTonight = Object.freeze({picks, parlay, tickets, make, windowEnd, confidence, mount, MIN_X, MAX_X});
 })();

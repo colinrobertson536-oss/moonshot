@@ -15,10 +15,14 @@
   }
   // Leagues to ask The Odds API for: the ones ESPN has games in soon, that
   // the API lists as active. Each league costs one credit per region.
+  // ESPN shows WNBA, women's college, cricket and volleyball games without
+  // odds, so those always come from the API when it lists them as active.
+  const ALWAYS = /^(?:basketball_wnba|basketball_wncaab|cricket_|volleyball)/;
   function leagues(free, catalog, now = Date.now(), hours = 36) {
     const active = new Set((catalog || []).map(r => r.key));
     const soon = (free || []).filter(e => { const t = Date.parse(e.start); return t > now && t - now < hours * 3600000; });
-    return [...new Set(soon.map(e => e.sportKey))].filter(k => active.has(k)).slice(0, 20);
+    const extra = (catalog || []).map(r => r.key).filter(k => ALWAYS.test(k));
+    return [...new Set([...soon.map(e => e.sportKey), ...extra])].filter(k => active.has(k)).slice(0, 20);
   }
   globalThis.MoonBothOdds = Object.freeze({combine, leagues});
 })();

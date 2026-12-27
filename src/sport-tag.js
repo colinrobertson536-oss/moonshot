@@ -4,7 +4,7 @@
 ;(() => {
   'use strict';
   const icons = {americanfootball:'🏈', basketball:'🏀', icehockey:'🏒', baseball:'⚾', soccer:'⚽', mma:'🥊',
-    boxing:'🥊', tennis:'🎾', golf:'⛳', cricket:'🏏', rugbyleague:'🏉', rugbyunion:'🏉', aussierules:'🏉'};
+    boxing:'🥊', tennis:'🎾', golf:'⛳', cricket:'🏏', volleyball:'🏐', rugbyleague:'🏉', rugbyunion:'🏉', aussierules:'🏉'};
   const names = {
     americanfootball_nfl:'NFL', americanfootball_ncaaf:'NCAAF', basketball_nba:'NBA', basketball_ncaab:'NCAAB',
     basketball_wncaab:'NCAAW', basketball_wnba:'WNBA', icehockey_nhl:'NHL', baseball_mlb:'MLB', mma_mixed_martial_arts:'UFC',
@@ -13,7 +13,7 @@
   };
   const sportWords = [[/football|nfl|ncaaf|cfb/i, 'americanfootball'], [/basketball|nba|ncaab|ncaaw|wnba/i, 'basketball'],
     [/hockey|nhl/i, 'icehockey'], [/baseball|mlb/i, 'baseball'], [/soccer|epl|liga|serie|bundesliga|ligue|mls|champions/i, 'soccer'],
-    [/ufc|mma|martial/i, 'mma']];
+    [/ufc|mma|martial/i, 'mma'], [/cricket|ipl|big bash|t20|odi\b|test match/i, 'cricket'], [/volleyball/i, 'volleyball']];
 
   // from: a sportKey, an event or leg ({sportKey, league, sport}), or a league title.
   function info(from) {
