@@ -127,7 +127,9 @@
       const legs=r.legs,manual=editable(r);
       const picks=r.picks.map((pick,j)=>{
         const [status,detail]=describe(legs[j]);
-        return `<div class="score-leg"><div>${esc(pick)}<small>${esc(detail)}</small></div>
+        const prefix=String(pick).split(' · ')[0],tagged=legs[j]?.sportKey||MoonTicketLegs.sportKey({league:prefix});
+        const text=tagged&&String(pick).includes(' · ')?String(pick).slice(prefix.length+3):pick;
+        return `<div class="score-leg"><div>${tagged?MoonSportTag.html(legs[j]?.sportKey?legs[j]:prefix,esc):''}${esc(text)}<small>${esc(detail)}</small></div>
           <strong class="grade" data-grade="${esc(status)}">${esc(status)}</strong></div>`;
       }).join('');
       const legMeta=legs.map(l=>describe(l));
