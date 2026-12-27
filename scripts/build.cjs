@@ -14,7 +14,7 @@ const script = [peer, odds, 'const workerSource='+JSON.stringify(worker)+';',
   read('src/scoreboard.js'),read('src/ticket-legs.js'),read('src/sport-tag.js'),read('src/team-logos.js'),read('src/results.js'),read('src/tracker-import.js'),read('src/tracker.js'),
   read('src/paper-screen.js'),read('src/paper-view.js'),read('src/weekend.js'),read('src/weekend-board.js'),read('src/weekend-view.js'),
   read('src/strategy-markets.js'),read('src/strategies.js'),read('src/brief.js'),read('src/daily.js'),read('src/strategies-view.js'),read('src/retire.js'),
-  ocr(), read('src/draft.js'), read('src/picks.js'), read('src/free-odds.js'), read('src/tonight.js'), read('src/degen.js'), read('src/slip.js'), read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
+  ocr(), read('src/draft.js'), read('src/picks.js'), read('src/free-odds.js'), read('src/both-odds.js'), read('src/book-logos.js'), read('src/tonight.js'), read('src/degen.js'), read('src/slip.js'), read('src/tail.js'), read('src/app.js')].join('\n').replace(/<\/script/gi,'<\\/script');
 const hash = crypto.createHash('sha256').update(script,'utf8').digest('base64');
 const styles = ['main','draft','picks','slip','mix','tracker','paper','weekend','strategies','tonight'].map(f=>read('src/'+f+'.css')).join('\n').replace('INTERDATA',asset('assets/inter.woff2')).replace('LUNARDATA',asset('assets/lunar.webp'));
 const brand = 'data:image/svg+xml;base64,'+Buffer.from(read('src/brand.svg')).toString('base64');

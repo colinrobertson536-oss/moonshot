@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Menu, ipcMain, session, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, safeStorage, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { request, roomRequest, scoreRequest } = require('./odds-bridge.cjs');
@@ -99,6 +99,19 @@ app.whenReady().then(() => {
   ipcMain.handle('logos:get', (event, urls) => {
     allowLocalApp(event);
     return require('./logos.cjs').logos(app.getPath('userData'), urls);
+  });
+  ipcMain.handle('bookLogos:get', (event, names) => {
+    allowLocalApp(event);
+    return require('./book-logos.cjs').bookLogos(app.getPath('userData'), names);
+  });
+  ipcMain.handle('whales:get', (event, force) => {
+    allowLocalApp(event);
+    return require('./whale-news.cjs').whaleNews(fetch, Date.now(), force === true);
+  });
+  ipcMain.handle('whales:open', (event, url) => {
+    allowLocalApp(event);
+    if (!require('./whale-news.cjs').canOpen(url)) throw new Error('Unknown story link.');
+    return shell.openExternal(url);
   });
   ipcMain.handle('archive:comparison', (event, text) => {
     allowLocalApp(event);

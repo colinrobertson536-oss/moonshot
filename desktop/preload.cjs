@@ -7,6 +7,12 @@ contextBridge.exposeInMainWorld('moonScores', (sportKey, date) =>
   ipcRenderer.invoke('scores:get', sportKey, date));
 contextBridge.exposeInMainWorld('moonLogos', urls =>
   ipcRenderer.invoke('logos:get', urls));
+contextBridge.exposeInMainWorld('moonBookLogos', names =>
+  ipcRenderer.invoke('bookLogos:get', names));
+contextBridge.exposeInMainWorld('moonWhales', {
+  get: force => ipcRenderer.invoke('whales:get', force === true),
+  open: url => ipcRenderer.invoke('whales:open', String(url))
+});
 contextBridge.exposeInMainWorld('moonRoom', payload =>
   ipcRenderer.invoke('room:request', payload));
 contextBridge.exposeInMainWorld('moonArchiveComparison', text =>

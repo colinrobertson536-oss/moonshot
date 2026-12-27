@@ -160,6 +160,7 @@
 
     function card(t, i) {
       return `<article class="tn-ticket ${t.ev > 0 ? 'tn-high' : 'tn-low'}">
+        <div class="tn-book">${MoonBooks.html(t.book)}</div>
         <div class="tn-thead">
           <div class="tn-rank">${i + 1}</div>
           <div class="tn-mult"><b>${mult(t.multiple)}</b><small>${t.rows.length} legs · ${esc(t.sports.join(' + '))} · ${esc(t.book)}</small></div>

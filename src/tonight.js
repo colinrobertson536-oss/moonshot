@@ -205,6 +205,7 @@
     function card(t, i) {
       const profit = t.gross - t.stake;
       return `<article class="tn-ticket tn-${t.confidence.tier}">
+        <div class="tn-book">${MoonBooks.html(t.book)}</div>
         <div class="tn-thead">
           <div class="tn-rank">${i + 1}</div>
           <div class="tn-mult"><b>${mult(t.multiple)}</b><small>${t.rows.length === 1 ? 'Single' : t.rows.length + '-leg parlay'} · ${esc(t.book)}</small></div>

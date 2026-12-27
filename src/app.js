@@ -17,7 +17,7 @@ const metric=(label,value,cls='')=>`<div><small>${label}</small><b class="${cls}
 const sign=n=>n<0?'negative':n>0?'positive':'';
 const unique=data=>Array.from(new Set(data));
 const modes={payout:'Highest payout',chance:'Best chance',value:'Best value',near:'Near $15K'};
-const pages={tonight:['Tonight','trophy'],degen:['Max payout','orbit'],board:['Builder','ticket'],weekend:['Weekend','orbit'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],
+const pages={tonight:['Tonight','trophy'],degen:['Max payout','orbit'],tail:['Whales','radio'],board:['Builder','ticket'],weekend:['Weekend','orbit'],optimizer:['Optimizer','orbit'],picks:['Picks & hedges','trophy'],
   paper:['Free Money <span class="paper-flag">Paper</span>','chart-no-axes-column-increasing'],
   slip:['Slip reader','scan-line'],strategies:['Strategies','chart-no-axes-column-increasing'],tracker:['Results','notebook-text']};
 const priority={basketball_ncaab:'College basketball',mma_mixed_martial_arts:'UFC / MMA',americanfootball_nfl:'NFL',americanfootball_ncaaf:'College football',basketball_wncaab:'College basketball (W)'};
@@ -52,11 +52,13 @@ let searchTimer,visibleCount=20,autoTimer,autoLeft=0,refreshing=false,roomMessag
 const active=()=>slate.events;
 const allBooks=()=>unique(events.flatMap(e=>Object.keys(e.odds))).sort();
 const selectedTicket=()=>lines?.[mode]?.[selected];
-const sourceName=()=>hosted?'Hosted odds':received?'Room odds':kind==='Import'?'Imported odds':kind==='Live'?(free?'Free odds · ESPN':'Live odds'):'Odds source';
+const sourceName=()=>hosted?'Hosted odds':received?'Room odds':kind==='Import'?'Imported odds':kind==='Live'?(free?(apiBoard?.events.length?'ESPN + Odds API · '+books.length+' books':'Free odds · ESPN'):'Live odds'):'Odds source';
 // Free odds come from ESPN's public scoreboards: no key and no credits. It is
 // the default source; a saved key is only used when this is switched off.
 const sourceKey='moonshot.source';
 let free=false,freeNext=false,freeTimer;
+// Free ESPN lines plus the books your Odds API key returns, side by side.
+let espnEvents=[],apiBoard=null,apiBusy=false;
 const freeDefault=()=>{try{return localStorage.getItem(sourceKey)!=='key';}catch{return true;}};
 const setFreeDefault=on=>{try{localStorage.setItem(sourceKey,on?'free':'key');}catch{}};
 const detail=t=>t.legs.map(leg=>({e:lookup.get(leg.id),i:leg.index}));
@@ -95,7 +97,7 @@ function nav(to){
   // Three tabs: tonight's tickets, multi-sport max payouts and tracked results. The other
   // screens stay in the build and still open from links, hashes and launch flags.
   const entry=([id,[label,symbol]])=>`<button data-action="page" data-idx="${id}" ${page===id?'aria-current="page"':''}>${icon(symbol)}${label}</button>`;
-  html('nav',['tonight','degen','tracker'].map(id=>entry([id,pages[id]])).join(''));
+  html('nav',['tonight','degen','tail','tracker'].map(id=>entry([id,pages[id]])).join(''));
   Object.keys(pages).forEach(id=>$(id).hidden=id!==page);
   refreshPanels();
   if(page==='tracker'){tracker();void paper.check();}
@@ -109,7 +111,7 @@ function load(data,source,alerts=[],coverage=null){
   events=data;kind=source;warnings=alerts;snapshotAt=Date.now();updated=moment(snapshotAt);
   lookup=new Map(events.map(e=>[e.id,e]));books=allBooks();
   MoonDraft.clear();
-  scheduleStart();close();run();nav(page==='optimizer'&&events.length?'optimizer':['board','degen','tracker'].includes(page)?page:'tonight');
+  scheduleStart();close();run();nav(page==='optimizer'&&events.length?'optimizer':['board','degen','tail','tracker'].includes(page)?page:'tonight');
   if(source==='Live'){strategyMarkets.live(events,snapshotAt);daily.refresh();}
 }
 function task(payload,options,replay=false){
@@ -319,6 +321,7 @@ const panelOptions={
 function refreshPanels(){
   if(page==='tonight')tonightView.render();
   if(page==='degen')degenView.render();
+  if(page==='tail')tailView?.render();
   if(page==='strategies')daily.refresh();
   if(page==='weekend')weekendView.render();
   if(page==='paper')paperView.render();
@@ -326,7 +329,7 @@ function refreshPanels(){
   if(page==='picks')MoonPicks.refresh();
   if(page==='slip')MoonSlip.mount($('slip'),{...panelOptions,stake:panelOptions.getStake()});
 }
-async function loadFree(quiet=false){
+async function loadFree(quiet=false,withBooks=false){
   if(hosted||received||rooms.status()||roomBusy)return notify('Leave the room to use free odds.');
   if(opening)return;
   const controller=opening=new AbortController();
@@ -337,21 +340,43 @@ async function loadFree(quiet=false){
     opening=null;
     if(!result.events.length)throw new Error(result.warnings[0]||'ESPN has no upcoming lines right now.');
     const notices=result.warnings.slice();
+    espnEvents=result.events;
     freeNext=true;
-    if(kind==='Live'&&free)sync(result.events,'Live',Date.now(),notices,true);
-    else load(result.events,'Live',notices);
+    const board=MoonBothOdds.combine(espnEvents,apiBoard?.events);
+    if(kind==='Live'&&free)sync(board,'Live',Date.now(),notices,true);
+    else load(board,'Live',notices);
     close();
     if(!quiet)notify(result.events.length+' games loaded free from ESPN · '+result.book+' lines');
     clearInterval(freeTimer);
     // Keep free lines current while the app is open. This costs nothing.
     freeTimer=setInterval(()=>{if(free&&document.visibilityState==='visible')void loadFree(true);},10*60*1000);
+    if(withBooks||!apiBoard)void addBooks(withBooks);
   }catch(err){
     if(opening===controller)opening=null;
     if(!quiet)openingMessage('Could not load free odds. '+err.message,true);
   }
 }
+// Add every book your saved Odds API key covers, for the leagues ESPN has
+// games in soon. Costs one credit per league, once per launch and on Refresh.
+async function addBooks(force=false){
+  if(!sessionKey||apiBusy||!free||!espnEvents.length||hosted||received||rooms.status())return;
+  if(apiBoard&&!force)return;
+  apiBusy=true;
+  try{
+    const keys=MoonBothOdds.leagues(espnEvents,await MoonOdds.catalog(sessionKey));
+    if(!keys.length)return;
+    const result=await MoonOdds.live(sessionKey,keys,(prefs.region||'us').split(','));
+    if(!free)return;
+    apiBoard={events:result.events,at:Date.now()};
+    freeNext=true;
+    sync(MoonBothOdds.combine(espnEvents,apiBoard.events),'Live',Date.now(),warnings,false);
+    books=allBooks();summary();run();refreshPanels();
+    notify(allBooks().length+' books loaded · ESPN + Odds API'+(result.remaining!==null?' · '+result.remaining+' credits left':''));
+  }catch(err){apiBoard=apiBoard||{events:[],at:Date.now(),failed:true};notify('Other books could not load: '+err.message+' Showing ESPN only. Refresh to try again.');}
+  finally{apiBusy=false;}
+}
 async function refreshBoard(){
-  if(free&&!hosted&&!received&&!rooms.status())return loadFree();
+  if(free&&!hosted&&!received&&!rooms.status())return loadFree(false,!!sessionKey);
   if(hosted)return fetchHosted(hosted.code);
   if(roomBusy)return;
   if(rooms.status())return rooms.status().role==='host'?refreshRoom():notify('Your host controls room updates.');
@@ -408,6 +433,7 @@ function download(data,file){
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   a.href=url;a.download=file;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
+let tailView=null;
 const paper=MoonTracker.create({$,html,esc,btn,icon,metric,money,moment,sign,read:()=>records,
   board:()=>kind==='Live'?currentGames():[],write,notify,show,close,report,download});
 const tracker=paper.render;
@@ -979,6 +1005,7 @@ const mix=MoonMix.mount($('mix'),choice=>{
 MoonDraft.mount($('board'),panelOptions);
 MoonPicks.mount($('picks'),panelOptions);
 const degenView=MoonDegen.mount($('degen'),{...panelOptions,esc,btn,icon,money});
+tailView=MoonTail.mount($('tail'),{esc,icon,money,getEvents:currentGames});
 const tonightView=MoonTonight.mount($('tonight'),{...panelOptions,esc,btn,icon,money});
 load([],'None');
 const trackerOnly=location.hash==='#tracker';
@@ -1009,6 +1036,7 @@ if(freeDefault()&&!trackerOnly&&!strategiesOnly)void loadFree();
 paper.start();
 // Redraw when team logos arrive from the desktop app.
 MoonLogos.onUpdate(()=>{if(page==='tracker')paper.render();else refreshPanels();});
+MoonBooks.onUpdate(()=>refreshPanels());
 MoonLogos.start();
 daily.start();
 if(window.moonArchiveComparison){
@@ -1025,6 +1053,7 @@ if(window.moonKey){
     sessionKey=key;
     if($('api')){$('api').value=key;$('rememberKey').checked=true;}
     if(prefs.leagues.length&&prefs.autoLoad&&mayAutoLoad&&!freeDefault())return loadSaved();
+    if(freeDefault()&&!trackerOnly&&!strategiesOnly)void addBooks();
     if(!prefs.leagues.length&&!freeDefault())notify('Saved key ready. Choose leagues once in Odds source.');
   }).catch(()=>notify('Could not unlock the saved key. Check secure storage.')).finally(()=>restoring=false);
 }
