@@ -1007,6 +1007,9 @@ if(window.moonPaperBrief){
 }
 if(freeDefault()&&!trackerOnly&&!strategiesOnly)void loadFree();
 paper.start();
+// Redraw when team logos arrive from the desktop app.
+MoonLogos.onUpdate(()=>{if(page==='tracker')paper.render();else refreshPanels();});
+MoonLogos.start();
 daily.start();
 if(window.moonArchiveComparison){
   Promise.resolve().then(()=>MoonRetire.move(localStorage,window.moonArchiveComparison))

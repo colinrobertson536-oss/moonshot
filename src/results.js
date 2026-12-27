@@ -102,6 +102,7 @@
         const [key,[sport,date]]=pending.shift();
         try{
           const raw=await request(sport,date);
+          globalThis.MoonLogos?.learn(sport,raw);
           if(!Array.isArray(raw?.events))throw new Error();
           fetched.set(key,MoonScoreboard.parse(sport,raw));
         }catch{errors++;}

@@ -129,7 +129,7 @@
         const [status,detail]=describe(legs[j]);
         const prefix=String(pick).split(' · ')[0],tagged=legs[j]?.sportKey||MoonTicketLegs.sportKey({league:prefix});
         const text=tagged&&String(pick).includes(' · ')?String(pick).slice(prefix.length+3):pick;
-        return `<div class="score-leg"><div>${tagged?MoonSportTag.html(legs[j]?.sportKey?legs[j]:prefix,esc):''}${esc(text)}<small>${esc(detail)}</small></div>
+        return `<div class="score-leg"><div>${tagged?MoonSportTag.html(legs[j]?.sportKey?legs[j]:prefix,esc):''}${legs[j]?.outcomes?MoonLogos.img(legs[j].sportKey,legs[j].outcomes[legs[j].index]):''}${esc(text)}<small>${esc(detail)}</small></div>
           <strong class="grade" data-grade="${esc(status)}">${esc(status)}</strong></div>`;
       }).join('');
       const legMeta=legs.map(l=>describe(l));

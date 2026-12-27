@@ -212,7 +212,7 @@
           <div class="tn-conf"><span class="tn-badge">${t.confidence.label}</span><b>${pct1(t.probability)}</b>
             <small>hit chance · about 1 in ${t.hitEvery}</small></div>
         </div>
-        <ol class="tn-legs">${t.rows.map(r => `<li><span class="tn-leg">${MoonSportTag.html(r.event, esc)}<b>${esc(r.event.outcomes[r.index])}</b>${r.favorite ? '' : ' <span class="tn-dog">dog</span>'}
+        <ol class="tn-legs">${t.rows.map(r => `<li><span class="tn-leg">${MoonSportTag.html(r.event, esc)}${MoonLogos.img(r.event.sportKey, r.event.outcomes[r.index])}<b>${esc(r.event.outcomes[r.index])}</b>${r.favorite ? '' : ' <span class="tn-dog">dog</span>'}
           <span class="muted">${esc(r.event.title)} · ${esc(date.format(new Date(r.event.start)))}</span></span>
           <span class="tn-legodds">${us(r.decimal)} <small>${pct(r.probability)}</small></span></li>`).join('')}</ol>
         <div class="between tn-foot"><ul class="tn-why">${t.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>

@@ -167,7 +167,7 @@
           <div class="tn-conf"><span class="tn-badge">${t.ev > 0 ? 'Beats the market' : 'Long shot'}</span><b>${pct(t.probability)}</b>
             <small>hit chance · about 1 in ${count(t.hitEvery)}</small></div>
         </div>
-        <ol class="tn-legs">${t.rows.map(r => `<li><span class="tn-leg">${MoonSportTag.html(r.event, esc)}<b>${esc(r.event.outcomes[r.index])}</b>${t.standouts.includes(r) ? ' <span class="dg-line">best line</span>' : ''}
+        <ol class="tn-legs">${t.rows.map(r => `<li><span class="tn-leg">${MoonSportTag.html(r.event, esc)}${MoonLogos.img(r.event.sportKey, r.event.outcomes[r.index])}<b>${esc(r.event.outcomes[r.index])}</b>${t.standouts.includes(r) ? ' <span class="dg-line">best line</span>' : ''}
           <span class="muted">${esc(r.event.title)} · ${esc(time.format(new Date(r.event.start)))}</span></span>
           <span class="tn-legodds">${us(r.decimal)} <small>${pct(r.probability)}</small></span></li>`).join('')}</ol>
         <div class="between tn-foot"><ul class="tn-why">

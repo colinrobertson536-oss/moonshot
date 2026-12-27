@@ -76,3 +76,6 @@
 .sp-college{background:#3a2a1a;color:#ffbe7a}
 .sp-level{padding:0 5px;border-radius:7px;background:#ffbe7a;color:#2a1b0c;font-size:9px;text-transform:uppercase}
 .score-leg .sp-tag{margin-bottom:2px}
+/* Team logos */
+.tm-logo{width:18px;height:18px;object-fit:contain;vertical-align:-4px;margin-right:6px;flex:none;filter:drop-shadow(0 0 1px rgba(255,255,255,.45))}
+.score-leg .tm-logo{width:20px;height:20px}

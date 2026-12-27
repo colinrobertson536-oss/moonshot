@@ -93,7 +93,9 @@
         if (signal?.aborted) return;
         const [key, date] = jobs[next++];
         try {
-          for (const e of parse(key, await fetcher(key, date), now)) events.set(e.id, e);
+          const raw = await fetcher(key, date);
+          globalThis.MoonLogos?.learn(key, raw);
+          for (const e of parse(key, raw, now)) events.set(e.id, e);
           working.add(key);
         } catch { failed.add(key); }
       }
