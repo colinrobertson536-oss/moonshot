@@ -919,7 +919,7 @@ const actions={
     render();$('ranks').scrollTop=top;
   },
   back(){nav('optimizer');},
-  tonightTrack:idx=>tonightView.track(idx),tonightAll:()=>tonightView.toggleAll(),tonightRange:id=>tonightView.range(id),tonightValue:()=>tonightView.value(),loadFree:()=>loadFree(),
+  tonightTrack:idx=>tonightView.track(idx),tonightTrackAlt:idx=>tonightView.trackAlt(idx),degenTrackAlt:idx=>degenView.trackAlt(idx),tonightAll:()=>tonightView.toggleAll(),tonightRange:id=>tonightView.range(id),tonightValue:()=>tonightView.value(),loadFree:()=>loadFree(),
   degenTrack:idx=>degenView.track(idx),degenNight:k=>degenView.night(k),degenBook:b=>degenView.book(b),degenFloor:f=>degenView.floor(f),degenSort:s=>degenView.sort(s),degenSport:x=>degenView.sport(x),
   mode(value){
     const rerank=value==='near'||mode==='near';
@@ -1037,6 +1037,7 @@ paper.start();
 // Redraw when team logos arrive from the desktop app.
 MoonLogos.onUpdate(()=>{if(page==='tracker')paper.render();else refreshPanels();});
 MoonBooks.onUpdate(()=>refreshPanels());
+MoonSameBet.onChange(()=>refreshPanels());
 MoonLogos.start();
 daily.start();
 if(window.moonArchiveComparison){
